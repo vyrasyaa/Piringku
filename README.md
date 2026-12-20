@@ -155,7 +155,8 @@ Dokumentasi lengkap Piringku berada di folder [`docs/`](docs/README.md):
 - [`docs/PROGRES.md`](docs/PROGRES.md) — progres dan status modul;
 - [`docs/HASIL_UJI.md`](docs/HASIL_UJI.md) — hasil pengujian dan batasan;
 - [`docs/LAPORAN_AKHIR.md`](docs/LAPORAN_AKHIR.md) — laporan akhir Kelompok 7;
-- [`docs/Proposal_Kelompok7_Piringku.pdf`](docs/Proposal_Kelompok7_Piringku.pdf) — proposal awal.
+- [`docs/Proposal_Kelompok7_Piringku.pdf`](docs/Proposal_Kelompok7_Piringku.pdf) — proposal awal;
+- [`docs/Buku_Panduan_Pengguna_Piringku_Kelompok7.pdf`](docs/Buku_Panduan_Pengguna_Piringku_Kelompok7.pdf) — buku panduan pengguna.
 
 ## Catatan
 
