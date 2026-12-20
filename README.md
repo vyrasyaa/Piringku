@@ -12,6 +12,10 @@
 
 ## Tampilan utama
 
+<p align="center">
+  <img src="docs/assets/piringku-landing.png" alt="Landing page Piringku dengan ringkasan target harian, grafik, dan empat kartu waktu makan" width="420">
+</p>
+
 Halaman **Beranda** menampilkan ringkasan target harian, kalori yang sudah dimakan dan kalori yang terbakar, grafik ringkasan harian/mingguan, serta komposisi protein, karbohidrat, dan lemak. Di bawahnya terdapat empat kartu waktu makan:
 
 1. Sarapan
