@@ -6,9 +6,21 @@
 - **Kelompok:** Kelompok 7
 - **Anggota:**
   - Vyra Syabina
-  - Dhea Muthiananda Azzahra
   - Dhya Maulinda
   - Amanda Nabila Kirania
+  - Dhea Muthiananda Azzahra
+
+### Kontribusi Kelompok 7
+
+Pembagian kontribusi disusun seimbang, masing-masing anggota memegang satu
+bidang utama dengan porsi yang sama.
+
+| Anggota | Kontribusi utama | Porsi |
+|---|---|---:|
+| Vyra Syabina | Pembuatan web Piringku: pengembangan aplikasi HTML, CSS, dan JavaScript, implementasi fitur utama, integrasi antarmuka dengan logika aplikasi, serta pengelolaan repository dan demo web | 25% |
+| Dhya Maulinda | Penyusunan data dan konten makanan: kurasi daftar menu, kategori, alias, satuan porsi, dan nilai gizi makanan yang digunakan aplikasi | 25% |
+| Amanda Nabila Kirania | Perhitungan dan analisis: rumus target kalori dan makronutrien, perhitungan aktivitas/olahraga, penyusunan laporan dan statistik, serta penafsiran hasil | 25% |
+| Dhea Muthiananda Azzahra | Dokumentasi dan pengujian: penyusunan proposal, laporan, dan buku panduan, pengujian fitur, pencatatan hasil uji, serta koordinasi revisi dan presentasi | 25% |
 
 ## Tampilan utama
 

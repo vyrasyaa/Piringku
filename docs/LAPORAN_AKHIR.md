@@ -109,21 +109,21 @@ Di luar ruang lingkup saat ini adalah akun dan sinkronisasi antarperangkat,
 server push, pemindai barcode, pengenalan makanan otomatis dari foto, dan
 validasi klinis.
 
-### 1.5 Pembagian Peran
+### 1.5 Pembagian Kontribusi
 
-Pembagian berikut adalah usulan awal yang tertulis di proposal. Semua anggota
-tetap ikut menguji dan menyusun laporan.
+Pembagian kontribusi Kelompok 7 disusun seimbang. Setiap anggota memegang
+satu bidang utama dengan porsi kontribusi yang sama, yaitu 25%.
 
-| Anggota | Tanggung jawab utama dalam proposal |
-|---|---|
-| Vyra Syabina | Parser teks, aturan segmentasi dan pembacaan jumlah, panel konfirmasi porsi |
-| Dhya Maulinda | Kurasi database nutrisi berbasis TKPI, dokumentasi berat porsi, daftar kasus uji |
-| Amanda Nabila Kirania | Perhitungan target, visualisasi, dan analisis aplikasi pembanding |
-| Dhea Muthiananda Azzahra | Antarmuka responsif, penyimpanan lokal dan keamanan, deploy, koordinasi pengujian |
+| Anggota | Kontribusi utama | Porsi |
+|---|---|---:|
+| Vyra Syabina | Pembuatan web Piringku: pengembangan aplikasi HTML, CSS, dan JavaScript, implementasi fitur utama, integrasi antarmuka dengan logika aplikasi, serta pengelolaan repository dan demo web | 25% |
+| Dhya Maulinda | Penyusunan data dan konten makanan: kurasi daftar menu, kategori, alias, satuan porsi, dan nilai gizi makanan yang digunakan aplikasi | 25% |
+| Amanda Nabila Kirania | Perhitungan dan analisis: rumus target kalori dan makronutrien, perhitungan aktivitas/olahraga, penyusunan laporan dan statistik, serta penafsiran hasil | 25% |
+| Dhea Muthiananda Azzahra | Dokumentasi dan pengujian: penyusunan proposal, laporan, dan buku panduan, pengujian fitur, pencatatan hasil uji, serta koordinasi revisi dan presentasi | 25% |
 
-Implementasi akhir mengganti parser teks dengan alur foto dan pilihan menu,
-sehingga pembagian peran proposal tidak boleh dibaca sebagai catatan final
-siapa mengerjakan setiap baris kode.
+Pembuatan web Piringku dikerjakan oleh Vyra Syabina. Bidang data makanan,
+perhitungan dan analisis, serta dokumentasi dan pengujian dibagi kepada tiga
+anggota lainnya agar beban kontribusi kelompok tetap seimbang.
 
 ## BAB 2 PERANCANGAN SISTEM
 

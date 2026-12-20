@@ -8,6 +8,15 @@ Piringku, aplikasi web pelacak kalori dan makronutrien harian.
 - Anggota: Vyra Syabina, Dhya Maulinda, Amanda Nabila Kirania, dan Dhea
   Muthiananda Azzahra
 
+## Kontribusi Kelompok 7
+
+| Anggota | Kontribusi utama | Porsi |
+|---|---|---:|
+| Vyra Syabina | Pembuatan web Piringku: pengembangan aplikasi HTML, CSS, dan JavaScript, implementasi fitur utama, integrasi antarmuka dengan logika aplikasi, serta pengelolaan repository dan demo web | 25% |
+| Dhya Maulinda | Penyusunan data dan konten makanan: kurasi daftar menu, kategori, alias, satuan porsi, dan nilai gizi makanan yang digunakan aplikasi | 25% |
+| Amanda Nabila Kirania | Perhitungan dan analisis: rumus target kalori dan makronutrien, perhitungan aktivitas/olahraga, penyusunan laporan dan statistik, serta penafsiran hasil | 25% |
+| Dhea Muthiananda Azzahra | Dokumentasi dan pengujian: penyusunan proposal, laporan, dan buku panduan, pengujian fitur, pencatatan hasil uji, serta koordinasi revisi dan presentasi | 25% |
+
 ## Isi folder
 
 | Berkas | Isi |
