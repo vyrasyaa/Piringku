@@ -19,6 +19,7 @@ Piringku, aplikasi web pelacak kalori dan makronutrien harian.
 | [LAPORAN_AKHIR.md](LAPORAN_AKHIR.md) | Laporan akhir lengkap dari pendahuluan sampai kesimpulan |
 | [Proposal_Kelompok7_Piringku.pdf](Proposal_Kelompok7_Piringku.pdf) | Proposal awal Kelompok 7 |
 | [Buku_Panduan_Pengguna_Piringku_Kelompok7.pdf](Buku_Panduan_Pengguna_Piringku_Kelompok7.pdf) | Buku panduan pengguna Piringku Kelompok 7 |
+| [Diagram_Alur_dan_Dokumentasi_Teknis_Piringku_Kelompok7.pdf](Diagram_Alur_dan_Dokumentasi_Teknis_Piringku_Kelompok7.pdf) | Flowchart, use case, sequence diagram, alur API, dan pemrosesan piksel |
 
 ## Catatan ketepatan
 
