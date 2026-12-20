@@ -87,8 +87,9 @@ piringku/
 │   ├── streak.js       # Streak dan pencapaian
 │   ├── theme-init.js   # Inisialisasi tema
 │   └── utils.js        # Fungsi bantu dan ikon
-└── tests/
-    └── test_logic.js   # Pengujian logika aplikasi
+├── tests/
+│   └── test_logic.js   # Pengujian logika aplikasi
+└── docs/               # SPEC, ROADMAP, PROGRES, HASIL_UJI, LAPORAN_AKHIR, proposal
 ```
 
 ## Menjalankan secara lokal
@@ -140,6 +141,17 @@ chore: update project configuration
 - Foto digambar ulang saat diproses sehingga metadata EXIF/GPS tidak ikut tersimpan.
 - Cadangan data dapat dilindungi dengan enkripsi AES-GCM 256 dan PBKDF2.
 - Izin kamera dan notifikasi hanya digunakan setelah diberikan oleh pengguna melalui browser.
+
+## Dokumentasi
+
+Dokumentasi lengkap Piringku berada di folder [`docs/`](docs/README.md):
+
+- [`docs/SPEC.md`](docs/SPEC.md) — spesifikasi teknis dan modul multimedia;
+- [`docs/ROADMAP.md`](docs/ROADMAP.md) — tahapan pengerjaan dan pengembangan lanjutan;
+- [`docs/PROGRES.md`](docs/PROGRES.md) — progres dan status modul;
+- [`docs/HASIL_UJI.md`](docs/HASIL_UJI.md) — hasil pengujian dan batasan;
+- [`docs/LAPORAN_AKHIR.md`](docs/LAPORAN_AKHIR.md) — laporan akhir Kelompok 7;
+- [`docs/Proposal_Kelompok7_Piringku.pdf`](docs/Proposal_Kelompok7_Piringku.pdf) — proposal awal.
 
 ## Catatan
 
