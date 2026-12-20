@@ -289,7 +289,8 @@ Piringku/
 │   ├── PROGRES.md
 │   ├── HASIL_UJI.md
 │   ├── LAPORAN_AKHIR.md
-│   └── Proposal_Kelompok7_Piringku.pdf
+│   ├── Proposal_Kelompok7_Piringku.pdf
+│   └── Buku_Panduan_Pengguna_Piringku_Kelompok7.pdf
 ├── RESEARCH.md
 └── README.md
 ```
