@@ -156,8 +156,7 @@ Dokumentasi lengkap Piringku berada di folder [`docs/`](docs/README.md):
 - [`docs/HASIL_UJI.md`](docs/HASIL_UJI.md) — hasil pengujian dan batasan;
 - [`docs/LAPORAN_AKHIR.md`](docs/LAPORAN_AKHIR.md) — laporan akhir Kelompok 7;
 - [`docs/Proposal_Kelompok7_Piringku.pdf`](docs/Proposal_Kelompok7_Piringku.pdf) — proposal awal;
-- [`docs/Buku_Panduan_Pengguna_Piringku_Kelompok7.pdf`](docs/Buku_Panduan_Pengguna_Piringku_Kelompok7.pdf) — buku panduan pengguna;
-- [`docs/Diagram_Alur_dan_Dokumentasi_Teknis_Piringku_Kelompok7.pdf`](docs/Diagram_Alur_dan_Dokumentasi_Teknis_Piringku_Kelompok7.pdf) — flowchart, use case, sequence diagram, alur library/API, dan pemrosesan piksel.
+- [`docs/Buku_Panduan_Pengguna_Piringku_Kelompok7.pdf`](docs/Buku_Panduan_Pengguna_Piringku_Kelompok7.pdf) — buku panduan pengguna.
 
 ## Catatan
 
