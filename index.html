@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <!-- CSP: skrip & gaya hanya dari berkas sendiri, tanpa CDN. connect-src 'self'
+       → halaman tidak bisa mengirim data ke server lain (tidak ada API luar).
+       img/media menerima data: & blob: untuk foto hasil kompresi dan struk. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <title>Piringku – Pelacak Kalori &amp; Makro Harian</title>
+  <meta name="description" content="Piringku: sistem multimedia terintegrasi untuk pemantauan nutrisi. Foto makanan terkompresi, struk makan yang bisa dicetak, pengingat, laporan, dan cadangan terenkripsi.">
+  <meta name="color-scheme" content="light dark">
+  <!-- Tema disetel sebelum CSS dimuat (tanpa kedip); skrip eksternal sinkron, sesuai CSP -->
+  <script src="js/theme-init.js"></script>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body data-tab="dashboard">
+  <!-- Header: streak, navigasi tanggal, pengingat, tujuan & profil -->
+  <header class="header">
+    <div class="header-inner">
+      <div class="row gap-2">
+        <span class="brand"><img class="brand-logo" src="favicon.svg" width="28" height="28" alt=""><span>Piring<span class="brand-accent">ku</span></span></span>
+        <button type="button" class="pill-streak" id="btnStreak" title="Lihat Streak" aria-label="Streak, buka pop-up streak"></button>
+        <button type="button" class="icon-btn-sm hide-mobile" id="btnAward" title="Pencapaian" aria-label="Buka pop-up pencapaian"></button>
+      </div>
+
+      <div class="datenav">
+        <button type="button" class="datenav-btn" id="btnPrevDay" aria-label="Hari sebelumnya"></button>
+        <div class="datenav-label">
+          <span id="dateIcon"></span>
+          <span id="dateLabel"></span>
+          <button type="button" class="today-chip" id="btnToday" aria-label="Kembali ke hari ini" hidden>Hari ini</button>
+        </div>
+        <button type="button" class="datenav-btn" id="btnNextDay" aria-label="Hari berikutnya"></button>
+      </div>
+
+      <div class="row hdr-actions">
+        <button type="button" class="icon-btn-sm hdr-btn" id="btnReminders" title="Pengingat Makan &amp; Minum" aria-label="Atur pengingat makan dan minum"></button>
+        <button type="button" class="icon-btn-sm hdr-btn theme-quick" id="btnTheme"></button>
+        <button type="button" class="icon-btn-sm hdr-btn" id="btnCatalog" title="Daftar Makanan" aria-label="Buka Daftar Makanan"><span class="lbl-wide">Daftar Makanan</span></button>
+        <button type="button" class="goal-pill" id="goalPill" aria-label="Ubah tujuan dan target kalori"></button>
+        <button type="button" class="avatar-btn" id="btnProfile" title="Profil &amp; Target" aria-label="Profil &amp; Target"></button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Navigasi tab atas (desktop): dashboard tidak menumpuk, menu pendukung dipisah -->
+  <nav class="top-tabs" aria-label="Menu utama">
+    <div class="top-tabs-inner">
+      <button type="button" class="nav-btn top-tab" data-tab="dashboard"><span data-icon="dashboard"></span><span>Beranda</span></button>
+      <button type="button" class="nav-btn top-tab" data-tab="checklist"><span data-icon="checkSquare"></span><span>Kebiasaan &amp; Aktivitas</span></button>
+      <button type="button" class="nav-btn top-tab" data-tab="report"><span data-icon="barChart"></span><span>Laporan &amp; Statistik</span></button>
+    </div>
+  </nav>
+
+  <main class="main">
+    <div id="notice" hidden></div>
+
+    <!-- Tab Beranda: ringkasan target + grafik (2 kolom seimbang), lalu 4 kartu waktu makan (grid 2×2) -->
+    <section class="view view-dashboard" aria-label="Beranda">
+      <div id="reminderStrip" hidden></div>
+      <div class="dash-top">
+        <div id="budgetCard" class="dash-cell"></div>
+        <div id="nutrientsCard" class="dash-cell"></div>
+      </div>
+      <div class="dash-section-head">
+        <h2 class="card-title-lg">Waktu Makan Hari Ini</h2>
+        <p class="sub">Foto atau pilih menu di tiap waktu makan, lalu cetak strukmu.</p>
+      </div>
+      <div id="meals" class="meals-grid"></div>
+    </section>
+
+    <!-- Tab Kebiasaan & Aktivitas: checklist harian + olahraga -->
+    <section class="view view-checklist" aria-label="Kebiasaan dan aktivitas">
+      <div id="checklistCard"></div>
+    </section>
+
+    <!-- Tab Laporan & Statistik: selebar halaman karena memuat tabel & grafik -->
+    <section class="view view-report pane-report" id="reportCard" aria-label="Laporan dan statistik"></section>
+
+    <p class="disclaimer">Semua angka di Piringku hanya estimasi, bukan saran medis. Data tersimpan di browser ini saja.</p>
+  </main>
+
+  <!-- Navigasi bawah (ponsel/tablet) -->
+  <nav class="bottom-nav" aria-label="Menu utama">
+    <div class="bottom-nav-inner">
+      <button type="button" class="nav-btn" data-tab="dashboard" aria-label="Beranda (Dashboard)"><span data-icon="dashboard"></span><span>Beranda</span></button>
+      <button type="button" class="nav-btn" data-tab="checklist" aria-label="Kebiasaan dan aktivitas"><span data-icon="checkSquare"></span><span>Kebiasaan</span></button>
+      <div class="nav-add-wrap"><button type="button" class="nav-add" id="navAdd" aria-label="Catat makanan" title="Catat makanan"></button></div>
+      <button type="button" class="nav-btn" data-tab="report" aria-label="Laporan dan statistik"><span data-icon="barChart"></span><span>Laporan</span></button>
+      <button type="button" class="nav-btn" data-action="trophies" aria-label="Buka pencapaian yang sudah diraih"><span data-icon="trophy"></span><span>Capaian</span></button>
+    </div>
+  </nav>
+  <!-- Wilayah live selalu ada di DOM; hanya isi #toast yang berubah -->
+  <div id="toastRegion" role="status" aria-live="polite" aria-atomic="true">
+    <div id="toast" class="toast" hidden></div>
+  </div>
+  <div id="modalRoot"></div>
+
+  <script src="js/data.js"></script>
+  <script src="js/utils.js"></script>
+  <script src="js/nutrition.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/media.js"></script>
+  <script src="js/receipt.js"></script>
+  <script src="js/reminders.js"></script>
+  <script src="js/report.js"></script>
+  <script src="js/security.js"></script>
+  <script src="js/streak.js"></script>
+  <script src="js/render.js"></script>
+  <script src="js/modals.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
