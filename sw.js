@@ -15,7 +15,7 @@
    ------------------------------------------------------------------ */
 'use strict';
 
-const CACHE = 'piringku-v13'; // v13: saklar notifikasi berfungsi di iPhone/iPad; // v10: struk multi-foto grid 1:1 (maks. 6), pilih menu cetak, toast tanpa emoji, header 2 baris di HP
+const CACHE = 'piringku-v15'; // v15: tundaan lama tetap berbunyi, hapus semua antar tab; // v14: perbaikan hasil pengujian; // v13: saklar notifikasi berfungsi di iPhone/iPad; // v10: struk multi-foto grid 1:1 (maks. 6), pilih menu cetak, toast tanpa emoji, header 2 baris di HP
 const ASSETS = [
   './', 'index.html', 'style.css', 'favicon.svg',
   'js/theme-init.js', 'js/data.js', 'js/utils.js', 'js/nutrition.js', 'js/storage.js',
