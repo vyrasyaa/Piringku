@@ -1,23 +1,11 @@
-/* Piringku — Service Worker
-   Hanya terdaftar bila Piringku dijalankan di konteks aman (https atau
-   http://localhost). Dari file:// berkas ini tidak pernah dipakai.
-
-   Tugasnya dua:
-   1. Menampilkan notifikasi pengingat lewat registration.showNotification,
-      yang di Android lebih andal daripada konstruktor Notification biasa, dan
-      membuat notifikasi bisa diketuk untuk kembali ke Piringku.
-   2. Cache sederhana agar Piringku tetap terbuka saat offline.
-
-   Yang TIDAK bisa dilakukan berkas ini: membangunkan pengingat ketika seluruh
-   tab Piringku sudah ditutup. Itu butuh Push API dengan server push, dan
-   Piringku memang tidak punya server. Service Worker tanpa push hanya hidup
-   saat dipanggil halaman atau kejadian notifikasi.
-   ------------------------------------------------------------------ */
+/* Service worker untuk notifikasi pengingat dan cache offline.
+   Hanya aktif di https atau localhost. */
 'use strict';
 
-const CACHE = 'piringku-v15'; // v15: tundaan lama tetap berbunyi, hapus semua antar tab; // v14: perbaikan hasil pengujian; // v13: saklar notifikasi berfungsi di iPhone/iPad; // v10: struk multi-foto grid 1:1 (maks. 6), pilih menu cetak, toast tanpa emoji, header 2 baris di HP
+const CACHE = 'piringku-v18'; // naikkan versi kalau ada berkas yang berubah
 const ASSETS = [
-  './', 'index.html', 'style.css', 'favicon.svg',
+  './', 'index.html', 'style.css', 'favicon.svg', 'manifest.json',
+  'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon-180.png', 'icons/badge-96.png',
   'js/theme-init.js', 'js/data.js', 'js/utils.js', 'js/nutrition.js', 'js/storage.js',
   'js/media.js', 'js/receipt.js', 'js/reminders.js',
   'js/report.js', 'js/security.js', 'js/streak.js', 'js/render.js', 'js/modals.js', 'js/main.js',
@@ -26,7 +14,7 @@ const ASSETS = [
 self.addEventListener('install', e => {
   e.waitUntil(
     caches.open(CACHE)
-      // addAll gagal total kalau satu berkas hilang, jadi disimpan satu per satu
+      // Disimpan satu per satu supaya satu berkas gagal tidak membatalkan semuanya
       .then(c => Promise.all(ASSETS.map(u => c.add(u).catch(() => null))))
       .then(() => self.skipWaiting())
   );
@@ -40,25 +28,27 @@ self.addEventListener('activate', e => {
   );
 });
 
-// Jaringan dulu, cache sebagai cadangan: pengguna selalu dapat versi terbaru,
-// tapi aplikasi tetap bisa dibuka tanpa koneksi.
+// Ambil dari jaringan dulu, kalau gagal pakai cache
 self.addEventListener('fetch', e => {
   const req = e.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+  let url;
+  try { url = new URL(req.url); } catch (_) { return; }
+  if (req.method !== 'GET' || (url.protocol !== 'http:' && url.protocol !== 'https:') || url.origin !== self.location.origin) return;
+  const isNav = req.mode === 'navigate' || (req.headers.get('accept') || '').includes('text/html');
   e.respondWith(
     fetch(req)
       .then(res => {
-        if (res && res.ok) {
+        if (res && res.ok && res.type === 'basic') {
           const copy = res.clone();
           caches.open(CACHE).then(c => c.put(req, copy)).catch(() => null);
         }
         return res;
       })
-      .catch(() => caches.match(req).then(hit => hit || caches.match('index.html')))
+      .catch(() => caches.match(req, isNav ? { ignoreSearch: true } : undefined).then(hit => hit || (isNav ? caches.match('index.html') : new Response('', { status: 503, statusText: 'Offline' }))))
   );
 });
 
-// Ketuk notifikasi → fokuskan tab Piringku yang sudah ada, atau buka baru
+// Klik notifikasi membuka tab Piringku
 self.addEventListener('notificationclick', e => {
   e.notification.close();
   e.waitUntil(
