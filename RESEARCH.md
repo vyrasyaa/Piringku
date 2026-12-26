@@ -1,22 +1,55 @@
-# Piringku siap dibangun, datanya belum terverifikasi
+# Riset Data dan Desain Piringku
 
-Piringku bisa dibangun sekarang di atas tiga keputusan. Pertama, database makanan berisi **265 baris**: 195 makanan utama dan minuman (id 1–195) ditambah **70 camilan** (id 201–270). Setiap baris berformat `[id,nama,satuan,gram,kkal,protein,karbo,lemak,aliases,gula_tambahan]` dan dicocokkan lewat aturan alias *longest-match*. Kedua, tabel olahraga berisi **50 aktivitas** dengan nilai MET dari 2024 Adult Compendium. Rumusnya `kkal = MET × berat_kg × durasi_menit/60` dan memakai **MET gross**, kecuali bila hasilnya dijumlahkan ke TDEE. Ketiga, arah UI "sporty" memakai satu aksen hijau di atas dasar netral, token CSS light/dark/system yang lolos WCAG AA, dan skrip tema eksternal yang aman di bawah CSP `script-src 'self'`. Peringatan terpenting: **semua angka gizi makanan adalah ESTIMASI yang belum dicek ke panganku.org/TKPI**. Hidangan campuran dan camilan punya ketidakpastian ±20–30%. Kolom gula tambahan sepenuhnya perkiraan resep. Nilai MET sudah bersumber primer, tetapi Compendium sendiri menyatakan nilainya bukan pengeluaran energi individual yang presisi. Laporan ini menyajikan dasar tiap keputusan, rencana implementasi, dan daftar keputusan terbuka. Baris JS lengkap ada di lampiran.
+Dokumen ini berisi hasil riset sebelum Piringku dibuat: database makanan, rumus kalori olahraga, dan desain tampilan. Ringkasannya:
 
-## Database 265 baris berjangkar pada porsi URT Kemenkes
+- **Makanan:** 265 baris, terdiri dari 195 makanan utama dan minuman (id 1–195) dan 70 camilan (id 201–270). Formatnya `[id,nama,satuan,gram,kkal,protein,karbo,lemak,aliases,gula_tambahan]`. Pencarian memakai alias terpanjang yang cocok (*longest-match*).
+- **Olahraga:** 50 aktivitas dengan nilai MET dari 2024 Adult Compendium. Rumusnya `kkal = MET × berat_kg × durasi_menit/60`. Nilai yang dipakai MET gross, kecuali kalau hasilnya ditambahkan ke TDEE.
+- **Tampilan:** satu warna aksen hijau di atas warna netral, tema light/dark/system dengan kontras sesuai WCAG AA, dan skrip tema terpisah supaya sesuai CSP `script-src 'self'`.
 
-Porsi diambil dari Daftar Bahan Makanan Penukar (DBMP) dan ukuran rumah tangga (URT). DBMP memuat nama bahan, berat URT, berat gram, energi, protein, karbohidrat, dan lemak ([Unej Modul Diit DM](https://repository.unej.ac.id/jspui/bitstream/123456789/115941/1/Modul%20Penuntun%20Praktis%20Diit%20DM.pdf)). **Satu penukar karbohidrat = 175 kkal, 4 g protein, 40 g karbo**, kira-kira 100 g nasi (¾ gelas) ([Unej Modul](https://repository.unej.ac.id/jspui/bitstream/123456789/115941/1/Modul%20Penuntun%20Praktis%20Diit%20DM.pdf)). **Satu butir telur ayam besar = 60 g** ([Booklet Diet DM Poltekkes Malang](https://repository.poltekkes-malang.ac.id/500/23/BOOKLET%20DIET%20DM.pdf)). Porsi default lain adalah keputusan desain: piring nasi 150 g, centong 100 g, potong tempe/tahu 50 g, mangkok sayur 100–150 g, mangkok kuah 300–350 g, gelas 200–250 ml.
+**Catatan penting:** semua nilai gizi makanan masih estimasi dan belum dicek ke panganku.org/TKPI. Hidangan campuran dan camilan bisa meleset ±20–30%, dan kolom gula tambahan hanya perkiraan dari resep. Nilai MET sudah dari sumber aslinya, tetapi Compendium juga menyebut nilainya bukan pengeluaran energi yang tepat untuk tiap orang.
 
-Nilai energi per 100 g adalah titik lemah utama. Untuk nasi putih saja, sumber berbeda jauh: nilai TKPI yang dikenal luas sekitar 180 kkal/100 g, sedangkan FatSecret (gaya USDA) mencatat **130 kkal/100 g** ([FatSecret](https://www.fatsecret.com/calories-nutrition/generic/rice-nasi-putih)). Protein nasi dilaporkan 2,4–2,9 g/100 g ([Halodoc](https://www.halodoc.com/artikel/100-gram-nasi-berapa-protein-cek-fakta-dan-rinciannya); [theAsianparent](https://id.theasianparent.com/gizi-nasi-putih)). Selisih ini kemungkinan karena kadar air. Dataset memakai **175 kkal/100 g** agar sejalan dengan penukar Kemenkes, sehingga satu piring 150 g = 263 kkal. Panganku.org tidak berhasil dibuka dalam sesi riset. Karena itu tiap baris harus dianggap draf.
+## 1. Database makanan
 
-Distribusi kategori: nasi/karbo 25 baris (1–25), lauk hewani 40 (26–65), lauk nabati 15 (66–80), sayur/kuah 22 (81–102), hidangan campuran 48 (103–150), buah 20 (151–170), minuman 25 (171–195), dan camilan 70 (201–270). Id 196–200 sengaja kosong untuk minuman tambahan. Jumlah ini melampaui target 150–200 makanan + ≥50 camilan. Bila ingin tetap di bawah 200 makanan utama, gabungkan varian yang tumpang tindih. Contohnya #99 (bayam merah) dengan #81, dan #7 (ketupat) dengan #6 (lontong).
+Ukuran porsi mengikuti Daftar Bahan Makanan Penukar (DBMP) dan ukuran rumah tangga (URT). DBMP memuat nama bahan, berat URT, berat gram, energi, protein, karbohidrat, dan lemak ([Unej Modul Diit DM](https://repository.unej.ac.id/jspui/bitstream/123456789/115941/1/Modul%20Penuntun%20Praktis%20Diit%20DM.pdf)). Satu penukar karbohidrat setara 175 kkal, 4 g protein, dan 40 g karbo, atau kira-kira 100 g nasi (¾ gelas) ([Unej Modul](https://repository.unej.ac.id/jspui/bitstream/123456789/115941/1/Modul%20Penuntun%20Praktis%20Diit%20DM.pdf)). Satu butir telur ayam besar beratnya 60 g ([Booklet Diet DM Poltekkes Malang](https://repository.poltekkes-malang.ac.id/500/23/BOOKLET%20DIET%20DM.pdf)).
 
-### Gula tambahan terkonsentrasi di minuman manis
+Porsi lainnya ditentukan sendiri: piring nasi 150 g, centong 100 g, potong tempe/tahu 50 g, mangkok sayur 100–150 g, mangkok kuah 300–350 g, dan gelas 200–250 ml.
 
-Kolom `gula_tambahan_g` dihitung dari resep warung tipikal: 1 sdm gula ≈ 12–13 g dan 1 sdt ≈ 4 g. Minuman manis menyumbang paling besar. Teh manis sekitar 20 g, soda 330 ml sekitar 35 g, boba dan es campur sekitar 40 g per sajian. Kue tradisional umumnya 8–15 g, dan bumbu kacang (gado-gado, pecel, siomay) 8–10 g. Untuk minuman kemasan (#179, #186, #192), total karbo dipakai sebagai gula tambahan. Buah utuh dan susu tawar diberi nol. Tidak satu pun angka ini bersumber terverifikasi. Batas harian 50 g gula (Permenkes 30/2013) sering dipakai sebagai pembanding, tetapi belum dikutip langsung di riset ini. Jangan tampilkan batas itu sebagai klaim resmi sampai dokumennya dicek.
+Bagian yang paling lemah adalah energi per 100 g, karena tiap sumber berbeda. Untuk nasi putih, nilai TKPI yang umum dikenal sekitar 180 kkal/100 g, sedangkan FatSecret (gaya USDA) mencatat 130 kkal/100 g ([FatSecret](https://www.fatsecret.com/calories-nutrition/generic/rice-nasi-putih)). Protein nasi dilaporkan 2,4–2,9 g/100 g ([Halodoc](https://www.halodoc.com/artikel/100-gram-nasi-berapa-protein-cek-fakta-dan-rinciannya); [theAsianparent](https://id.theasianparent.com/gizi-nasi-putih)). Perbedaan ini kemungkinan karena kadar air.
 
-### Aturan tabrakan alias: frasa terpanjang menang
+Piringku memakai 175 kkal/100 g supaya sama dengan penukar Kemenkes, jadi satu piring 150 g = 263 kkal. Situs panganku.org tidak bisa dibuka saat riset, sehingga semua baris masih dianggap draf.
 
-Pencocokan wajib memakai *longest-match*: alias multi-kata terpanjang dicek lebih dulu. Alias satu kata yang generik hanya menunjuk ke item default paling umum. Aturan konkret yang sudah tertanam di data:
+Pembagian kategorinya:
+
+| Kategori | Jumlah | Id |
+|---|---|---|
+| Nasi/karbo | 25 | 1–25 |
+| Lauk hewani | 40 | 26–65 |
+| Lauk nabati | 15 | 66–80 |
+| Sayur/kuah | 22 | 81–102 |
+| Hidangan campuran | 48 | 103–150 |
+| Buah | 20 | 151–170 |
+| Minuman | 25 | 171–195 |
+| Camilan | 70 | 201–270 |
+
+Id 196–200 dikosongkan untuk minuman tambahan. Jumlah ini sudah melewati target awal, yaitu 150–200 makanan dan ≥50 camilan. Kalau makanan utama mau dibatasi di bawah 200, varian yang mirip bisa digabung, misalnya #99 (bayam merah) dengan #81, atau #7 (ketupat) dengan #6 (lontong).
+
+### Gula tambahan
+
+Kolom `gula_tambahan_g` dihitung dari resep warung pada umumnya, dengan 1 sdm gula ≈ 12–13 g dan 1 sdt ≈ 4 g. Perkiraan per sajian:
+
+- teh manis sekitar 20 g
+- soda 330 ml sekitar 35 g
+- boba dan es campur sekitar 40 g
+- kue tradisional 8–15 g
+- bumbu kacang (gado-gado, pecel, siomay) 8–10 g
+
+Untuk minuman kemasan (#179, #186, #192), seluruh karbo dihitung sebagai gula tambahan. Buah utuh dan susu tawar diisi nol. Semua angka ini belum punya sumber yang terverifikasi.
+
+Batas gula 50 g per hari (Permenkes 30/2013) sering dipakai sebagai pembanding, tetapi dokumen aslinya belum dicek. Jadi batas ini belum boleh ditampilkan sebagai acuan resmi.
+
+### Alias yang bentrok
+
+Alias dengan kata paling panjang dicek lebih dulu. Alias satu kata yang umum diarahkan ke makanan yang paling sering dimaksud.
 
 | Input | Hasil | Catatan |
 |---|---|---|
@@ -30,25 +63,49 @@ Pencocokan wajib memakai *longest-match*: alias multi-kata terpanjang dicek lebi
 | `gudeg` | #90 | Alias `gudeg` **sudah dihapus** dari #89 di lampiran |
 | `kopi`, `susu`, `roti`, `coklat`, `es teh` | #174, #177, #13, #248, #172 | Frasa lebih spesifik (kopi susu, susu kedelai, roti bakar, coklat panas, teh botol) menang |
 
-Mesin pencarian harus mengindeks `nama` dan `aliases` sekaligus, karena #90 hanya punya alias `gudeg jogja`. Typo umum sudah ada (`mi`/`mie`, `sambel`, `toge`, `apokat`, `brownis`, `kripik`). Nama merek (`indomie`, `chitato`, `oreo`, `kfc`) hanya pendekatan dan bisa berbeda dari label kemasan. Satu tabrakan baru muncul di tabel olahraga: alias `bola` (sepak bola) adalah awalan dari `bola basket` dan `bola voli`. Longest-match tetap aman, tetapi input `bola` saja sebaiknya menampilkan pilihan.
+Pencarian harus membaca `nama` dan `aliases`, karena #90 hanya punya alias `gudeg jogja`. Salah ketik yang umum sudah dimasukkan (`mi`/`mie`, `sambel`, `toge`, `apokat`, `brownis`, `kripik`). Nilai untuk nama merek (`indomie`, `chitato`, `oreo`, `kfc`) hanya pendekatan dan bisa berbeda dari label kemasan.
 
-## Rumus MET memakai nilai gross, dikurangi 1 hanya untuk TDEE
+Di tabel olahraga juga ada yang bentrok: alias `bola` (sepak bola) adalah awalan dari `bola basket` dan `bola voli`. Dengan *longest-match* hasilnya tetap benar, tetapi kalau yang diketik hanya `bola`, sebaiknya muncul pilihan.
 
-Semua nilai MET berasal dari 2024 Adult Compendium (Herrmann dkk.), dibaca dari halaman kategori pacompendium.com ([Running](https://pacompendium.com/running), [Walking](https://pacompendium.com/walking), [Bicycling](https://pacompendium.com/bicycling), [Conditioning](https://pacompendium.com/conditioning-exercise), [Sports](https://pacompendium.com/sports), [Water](https://pacompendium.com/water-activities), [Dancing](https://pacompendium.com/dancing)). Contohnya: lari ~8 km/j (12030) = **8,5 MET**, jalan cepat (17200) = **4,8**, bersepeda 16–19 km/j (01020) = **6,8**, badminton santai (15030) = **5,5**, futsal (15195) = **7,8**, dan lompat tali (02068) = **11,0** ([Compendium](https://pacompendium.com/conditioning-exercise)).
+## 2. Kalori olahraga
 
-Dasar rumusnya jelas. MET dinyatakan relatif terhadap RMR standar 3,5 mL/kg/menit, **"atau sekitar 1,0 kkal/kg/jam"** ([Herrmann dkk. 2024, JSHS](https://pmc.ncbi.nlm.nih.gov/articles/PMC10818145/)). Jadi `kkal = MET × berat_kg × menit/60` menghasilkan kalori gross, termasuk pembakaran saat istirahat. Keputusan yang direkomendasikan: tampilkan angka **gross** sebagai "kalori terbakar". Pakai **(MET − 1)** hanya bila angka itu ditambahkan ke TDEE (BMR × faktor aktivitas), supaya pembakaran istirahat tidak terhitung dua kali. Makalah Compendium sendiri tidak membahas gross vs net dan tidak memberi rumus kkal individual. Konvensi net MET = MET − 1 berasal dari literatur fisiologi olahraga, tetapi belum diverifikasi dari sumber primer di riset ini.
+Nilai MET diambil dari 2024 Adult Compendium (Herrmann dkk.) lewat halaman kategori di pacompendium.com ([Running](https://pacompendium.com/running), [Walking](https://pacompendium.com/walking), [Bicycling](https://pacompendium.com/bicycling), [Conditioning](https://pacompendium.com/conditioning-exercise), [Sports](https://pacompendium.com/sports), [Water](https://pacompendium.com/water-activities), [Dancing](https://pacompendium.com/dancing)). Beberapa contohnya ([Compendium](https://pacompendium.com/conditioning-exercise)):
 
-Compendium menyatakan nilainya **"tidak mencerminkan pengeluaran energi individual yang presisi"**. Nilai itu ditujukan untuk orang dewasa tanpa kondisi yang memengaruhi metabolisme ([Herrmann dkk. 2024](https://pmc.ncbi.nlm.nih.gov/articles/PMC10818145/)). RMR standar cenderung melebihkan pembakaran pada orang dengan lemak tubuh tinggi, lansia, dan perempuan. Ada opsi "corrected MET" (Kozey dkk.) yang memakai RMR Harris-Benedict ([Herrmann dkk. 2024](https://pmc.ncbi.nlm.nih.gov/articles/PMC10818145/)). Untuk versi pertama, cukup beri label "± perkiraan". Zumba dan Senam SKJ tidak punya kode Compendium. Zumba dipetakan ke aerobik umum (02000, 7,3), dan SKJ ke aerobik low impact (02005, 4,8). Keduanya harus diberi label proksi di UI. Baris `tenis` (15675, 6,8) tidak muncul di temuan yang dikutip catatan riset, jadi cek ulang kode itu di halaman Sports.
+| Aktivitas | Kode | MET |
+|---|---|---|
+| Lari ~8 km/j | 12030 | 8,5 |
+| Jalan cepat | 17200 | 4,8 |
+| Bersepeda 16–19 km/j | 01020 | 6,8 |
+| Badminton santai | 15030 | 5,5 |
+| Futsal | 15195 | 7,8 |
+| Lompat tali | 02068 | 11,0 |
 
-Validasi input berikut adalah penilaian produk, bukan standar terbit: berat 30–250 kg, durasi 1–300 menit dengan peringatan di atas 180 menit, tolak MET < 1, batasi satu entri sekitar 2.500 kkal, dan bulatkan ke kkal utuh.
+MET dihitung terhadap RMR standar 3,5 mL/kg/menit, atau sekitar 1,0 kkal/kg/jam ([Herrmann dkk. 2024, JSHS](https://pmc.ncbi.nlm.nih.gov/articles/PMC10818145/)). Jadi `kkal = MET × berat_kg × menit/60` menghasilkan kalori gross, yaitu sudah termasuk energi saat istirahat.
 
-## UI sporty: satu aksen hijau, angka besar, token lolos AA
+Untuk tampilan "kalori terbakar", yang dipakai angka gross. Nilai (MET − 1) hanya dipakai kalau hasilnya ditambahkan ke TDEE (BMR × faktor aktivitas), supaya energi istirahat tidak terhitung dua kali. Makalah Compendium tidak membahas gross dan net, dan tidak memberi rumus kkal per orang. Rumus net MET = MET − 1 berasal dari literatur fisiologi olahraga dan belum dicek ke sumber aslinya.
 
-Arah visualnya: satu aksen hijau segar di atas off-white hangat (light) atau hitam kebiruan (dark). Angka kalori tersisa menjadi pusat visual. Makro tampil sebagai bar atau ring dengan warna tetap. Pola ini diambil dari pengamatan umum terhadap Strava, Nike Run Club, Apple Fitness, MyFitnessPal, dan Yazio. Pengamatan itu **tidak diverifikasi** terhadap studi kasus mana pun, jadi anggap sebagai arah desain, bukan fakta bersumber. Aturan anti-AI-slop: tanpa gradien ungu-biru, tanpa `backdrop-filter` di setiap kartu, tanpa emoji sebagai ikon (pakai SVG inline), radius kecil 8–12px, dan hierarki tiga tingkat (kartu hero, grid tile padat, lalu daftar baris datar) alih-alih kartu seragam.
+Keterbatasan nilai MET:
 
-Tipografi memakai font sistem saja. Gunakan `system-ui` untuk teks. Angka memakai bobot 800–900, `letter-spacing:-0.02em`, dan `font-variant-numeric: tabular-nums` agar digit sama lebar. Fitur ini Baseline "widely available" sejak Januari 2020 ([MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/font-variant-numeric)). `ui-rounded` bisa ditaruh di depan stack untuk SF Rounded di perangkat Apple, dan platform lain jatuh ke font berikutnya.
+- Compendium menyebut nilainya tidak mencerminkan pengeluaran energi tiap orang secara tepat. Nilainya ditujukan untuk orang dewasa tanpa kondisi yang memengaruhi metabolisme ([Herrmann dkk. 2024](https://pmc.ncbi.nlm.nih.gov/articles/PMC10818145/)).
+- RMR standar cenderung terlalu tinggi untuk orang dengan lemak tubuh tinggi, lansia, dan perempuan. Ada cara lain, yaitu "corrected MET" (Kozey dkk.) dengan RMR Harris-Benedict ([Herrmann dkk. 2024](https://pmc.ncbi.nlm.nih.gov/articles/PMC10818145/)). Untuk versi pertama cukup diberi label "± perkiraan".
+- Zumba dan Senam SKJ tidak ada di Compendium. Zumba memakai kode aerobik umum (02000, 7,3) dan SKJ memakai aerobik low impact (02005, 4,8). Keduanya perlu diberi keterangan di tampilan.
+- Kode `tenis` (15675, 6,8) tidak ditemukan di catatan riset, jadi perlu dicek lagi di halaman Sports.
 
-Ambang AA adalah **4,5:1 untuk teks normal dan 3:1 untuk teks besar** (≥24px, atau ≥18,5px tebal). Rasio tidak boleh dibulatkan, jadi 4,499 gagal ([W3C Understanding 1.4.3](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html)). Rasio di bawah dihitung tim riset dengan rumus luminans relatif WCAG 2.x:
+Batas input berikut ditentukan sendiri, bukan dari standar: berat 30–250 kg, durasi 1–300 menit dengan peringatan di atas 180 menit, MET < 1 ditolak, satu entri maksimal sekitar 2.500 kkal, dan hasil dibulatkan ke kkal utuh.
+
+## 3. Desain tampilan
+
+Tampilannya memakai satu aksen hijau di atas latar putih hangat (light) atau hitam kebiruan (dark). Angka sisa kalori dibuat paling menonjol, dan tiap makro punya warna tetap di bar atau ring. Idenya dari pengamatan umum terhadap Strava, Nike Run Club, Apple Fitness, MyFitnessPal, dan Yazio. Pengamatan ini tidak diambil dari studi kasus, jadi hanya menjadi acuan gaya.
+
+Aturan yang dipakai: tanpa gradien ungu-biru, tanpa `backdrop-filter` di setiap kartu, ikon memakai SVG inline dan bukan emoji, radius 8–12px, dan tiga tingkat tampilan (kartu utama, grid kecil, lalu daftar).
+
+### Huruf
+
+Hurufnya memakai font sistem (`system-ui`). Angka memakai ketebalan 800–900, `letter-spacing:-0.02em`, dan `font-variant-numeric: tabular-nums` supaya lebar digit sama. Fitur ini sudah didukung luas sejak Januari 2020 ([MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/font-variant-numeric)). `ui-rounded` bisa ditaruh paling depan untuk perangkat Apple, sedangkan perangkat lain memakai font berikutnya.
+
+### Kontras warna
+
+Batas AA adalah 4,5:1 untuk teks normal dan 3:1 untuk teks besar (≥24px, atau ≥18,5px tebal). Rasionya tidak boleh dibulatkan, jadi 4,499 tetap gagal ([W3C Understanding 1.4.3](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html)). Rasio berikut dihitung dengan rumus luminans relatif WCAG 2.x (L = light, D = dark):
 
 | Pasangan | Rasio | Status |
 |---|---|---|
@@ -65,7 +122,7 @@ Ambang AA adalah **4,5:1 untuk teks normal dan 3:1 untuk teks besar** (≥24px, 
 | D aksen #3DDC84 / surface #171B20 | 9,69 | AAA |
 | D protein/carb/fat / surface | 7,41 / 7,05 / 10,90 | AA+ |
 
-Konsekuensinya: di mode light, label makro ditulis dengan `--text`, dan warna makro hanya untuk swatch atau bar. Batas input memakai `--muted` agar memenuhi 3:1. Makro tidak boleh dibedakan dengan warna saja, jadi selalu sertakan label P/K/L dan angkanya. Rasio `--accent-bright` dan warna grafik terhadap `--surface-2` belum dihitung.
+Karena itu, label makro di mode light memakai `--text`, dan warna makro hanya untuk bar atau penanda. Tepi input memakai `--muted` supaya memenuhi 3:1. Makro tidak dibedakan dari warna saja, jadi label P/K/L dan angkanya selalu ditampilkan. Rasio `--accent-bright` dan warna grafik terhadap `--surface-2` belum dihitung.
 
 ```css
 :root, :root[data-theme="light"] {
@@ -97,19 +154,27 @@ Konsekuensinya: di mode light, label makro ditulis dengan `--text`, dan warna ma
 
 ### Tema tanpa skrip inline
 
-`color-scheme` di root memberi tahu browser tema yang didukung, sehingga kontrol form dan scrollbar ikut menyesuaikan. `<meta name="theme-color" media="(prefers-color-scheme: dark)">` mengambil entri pertama yang cocok ([web.dev](https://web.dev/articles/prefers-color-scheme)). web.dev menyarankan skrip inline kecil untuk mencegah kedipan, tetapi CSP ketat melarangnya. Penggantinya: mode "system" tidak memasang `data-theme` sama sekali, dan CSS `prefers-color-scheme` yang bekerja. Pilihan eksplisit diterapkan oleh `js/theme-init.js`. File ini dimuat di `<head>` tanpa `defer`/`async`, sebelum stylesheet, dan isinya satu baris:
+`color-scheme` di root membuat form dan scrollbar mengikuti tema. Untuk `<meta name="theme-color" media="(prefers-color-scheme: dark)">`, browser mengambil entri pertama yang cocok ([web.dev](https://web.dev/articles/prefers-color-scheme)). web.dev menyarankan skrip inline kecil supaya halaman tidak berkedip, tetapi CSP yang ketat tidak mengizinkannya.
+
+Solusinya, mode "system" tidak memasang `data-theme`, sehingga yang bekerja adalah `prefers-color-scheme` di CSS. Pilihan light atau dark dipasang oleh `js/theme-init.js`. Berkas ini dimuat di `<head>` tanpa `defer`/`async`, sebelum stylesheet:
 
 ```js
 try{var t=localStorage.getItem('theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t;}catch(e){}
 ```
 
-Skrip sinkron same-origin lolos `script-src 'self'` dan berjalan sebelum paint pertama. Toggle punya tiga opsi. Light/Dark memasang `dataset.theme` dan menyimpan ke localStorage. System menghapus atribut dan entri tersimpan. Pencocokan `'self'` untuk `file://` berbeda antar-browser, dan localStorage di `file://` bisa dibagi atau tidak tersedia. Uji di Chrome dan Firefox.
+Skrip dari situs sendiri diizinkan oleh `script-src 'self'` dan berjalan sebelum halaman tampil. Pilihan light/dark mengisi `dataset.theme` dan localStorage, sedangkan system menghapus keduanya. Arti `'self'` di `file://` berbeda antar browser, dan localStorage di `file://` bisa dipakai bersama atau tidak tersedia, jadi perlu diuji di Chrome dan Firefox.
 
-Gerak hanya pada `transform` dan `opacity`, 150–250 ms. Ring diisi via `stroke-dashoffset` dengan stroke 10–14% diameter dan `stroke-linecap: round`. Bila lewat 100%, ring berubah ke warna warn/danger. Animasi hitung naik dicek dulu dengan `matchMedia('(prefers-reduced-motion: reduce)')`, karena `prefers-reduced-motion` adalah preferensi pengguna yang mapan ([web.dev](https://web.dev/articles/prefers-color-scheme)). Layout mobile-first: satu kolom dengan gutter 16px dan nav bawah sticky, 2 kolom di ≥600px, sidebar dengan grid 12 kolom (maks 1200px) di ≥1024px. Target sentuh 44px (konvensi, belum diverifikasi), dan fokus memakai `outline:2px solid var(--accent)`.
+### Animasi dan layout
 
-## Rencana implementasi dalam enam tahap
+- Animasi hanya memakai `transform` dan `opacity`, 150–250 ms.
+- Ring diisi lewat `stroke-dashoffset`, tebal garis 10–14% dari diameter, dengan `stroke-linecap: round`. Di atas 100%, warnanya berubah ke warn/danger.
+- Animasi angka dimatikan kalau `matchMedia('(prefers-reduced-motion: reduce)')` aktif ([web.dev](https://web.dev/articles/prefers-color-scheme)).
+- Di ponsel satu kolom dengan jarak tepi 16px dan navigasi bawah, di ≥600px menjadi 2 kolom, dan di ≥1024px memakai sidebar dengan grid 12 kolom (maks 1200px).
+- Ukuran tombol sentuh 44px (kebiasaan umum, belum dicek sumbernya), dan fokus memakai `outline:2px solid var(--accent)`.
 
-Struktur berkas yang disarankan: `index.html` (meta CSP, `color-scheme`, `theme-color`), `js/theme-init.js`, `css/tokens.css` + `css/app.css`, `js/data/foods.js` (array `FOODS`), `js/data/exercises.js` (array `EXERCISES`), `js/search.js`, `js/calc.js`, `js/store.js` (localStorage dalam try/catch), dan `js/ui.js`.
+## 4. Rencana pengerjaan
+
+Struktur berkas di rencana awal: `index.html` (meta CSP, `color-scheme`, `theme-color`), `js/theme-init.js`, `css/tokens.css` + `css/app.css`, `js/data/foods.js` (array `FOODS`), `js/data/exercises.js` (array `EXERCISES`), `js/search.js`, `js/calc.js`, `js/store.js` (localStorage dalam try/catch), dan `js/ui.js`. Di aplikasi yang jadi, susunannya berbeda: data ada di `js/data.js` dan style di `style.css`.
 
 | Tahap | Isi | Kriteria selesai |
 |---|---|---|
@@ -120,19 +185,25 @@ Struktur berkas yang disarankan: `index.html` (meta CSP, `color-scheme`, `theme-
 | 5. UI | Kartu hero + ring, tile, log baris, toggle tema, reduced motion | Audit kontras otomatis; navigasi keyboard |
 | 6. Verifikasi data | Cek setiap baris ke panganku.org/TKPI, isi field status | Semua bahan tunggal terverifikasi sebelum rilis |
 
-Tahap 6 sebaiknya berjalan paralel sejak awal. Tambahkan field status (mis. `src:'est'|'tkpi'`) agar UI bisa menandai angka yang masih estimasi.
+Tahap 6 sebaiknya dimulai dari awal bersamaan dengan tahap lain. Tiap baris diberi status (mis. `src:'est'|'tkpi'`) supaya angka yang masih estimasi bisa ditandai.
 
-## Keputusan terbuka untuk pengguna
+## 5. Hal yang perlu diputuskan
 
-Ada tujuh hal yang perlu diputuskan. Pertama, apakah aplikasi menghitung TDEE harian. Bila ya, latihan dijumlahkan dengan (MET − 1). Bila tidak, gross saja. Kedua, standar energi nasi: 175 kkal/100 g (sejalan penukar Kemenkes) atau nilai TKPI hasil verifikasi. Ketiga, apakah jumlah makanan utama dipangkas ke ≤200 dengan menggabung varian yang mirip. Keempat, apakah merek dagang dipertahankan sebagai alias, mengingat nilai label berbeda. Kelima, apakah batas gula 50 g/hari ditampilkan, yang memerlukan verifikasi dokumen Permenkes. Keenam, apakah corrected MET (RMR personal) dipakai atau cukup label "perkiraan". Ketujuh, apakah aplikasi dijalankan dari `file://` atau server lokal, karena pilihan ini menentukan perilaku CSP `'self'` dan localStorage.
+1. Apakah TDEE harian dihitung. Kalau ya, kalori olahraga memakai (MET − 1). Kalau tidak, cukup gross.
+2. Energi nasi memakai 175 kkal/100 g (penukar Kemenkes) atau nilai TKPI yang sudah dicek.
+3. Apakah makanan utama dikurangi menjadi ≤200 dengan menggabung varian yang mirip.
+4. Apakah nama merek tetap dipakai sebagai alias, karena nilai di labelnya bisa berbeda.
+5. Apakah batas gula 50 g/hari ditampilkan. Dokumen Permenkes perlu dicek dulu.
+6. Apakah memakai corrected MET (RMR per orang) atau cukup label "perkiraan".
+7. Apakah aplikasi dibuka dari `file://` atau server lokal, karena berpengaruh ke CSP `'self'` dan localStorage.
 
 ## Kesimpulan
 
-Risiko terbesar Piringku ada di data, bukan kode. Rumus MET dan token UI sudah bisa dipertanggungjawabkan ke sumber primer (Compendium 2024, WCAG). Sebaliknya, 265 baris gizi masih berupa perkiraan yang rapi. Kasus nasi saja menunjukkan selisih sekitar 35% antara nilai TKPI dan USDA, padahal nasi ada di hampir setiap hidangan campuran. Karena itu angka di aplikasi sebaiknya selalu tampil sebagai perkiraan, dan status verifikasi per baris harus masuk skema data sejak hari pertama, bukan ditambal setelah rilis.
+Rumus MET dan warna tampilan sudah punya sumber yang jelas (Compendium 2024 dan WCAG). Yang masih kurang adalah data gizinya, karena 265 baris makanan masih perkiraan. Untuk nasi saja, nilai TKPI dan USDA berbeda sekitar 35%, padahal nasi ada di banyak hidangan campuran. Jadi angka gizi di aplikasi perlu selalu ditampilkan sebagai perkiraan, dan tiap baris perlu punya status verifikasi.
 
-Dengan *longest-match* dan daftar input ambigu yang eksplisit, kualitas pencarian bergantung pada data, bukan heuristik. Setiap koreksi TKPI atau alias daerah baru cukup berupa edit satu baris, tanpa mengubah logika.
+Kalau nanti ada koreksi dari TKPI atau alias daerah yang baru, cukup ubah baris datanya tanpa mengubah kode pencarian.
 
-## Lampiran A — Database makanan (ESTIMASI, wajib dicek ke panganku.org/TKPI)
+## Lampiran A. Database makanan (estimasi, belum dicek ke panganku.org/TKPI)
 
 Format: `[id, nama, satuan, gram_per_porsi, kkal, protein_g, karbo_g, lemak_g, [aliases], gula_tambahan_g]`. Alias `gudeg` sudah dihapus dari #89. Kategori bertanda `*` adalah hidangan campuran dengan ketidakpastian ±20–30%.
 
@@ -419,9 +490,9 @@ Format: `[id, nama, satuan, gram_per_porsi, kkal, protein_g, karbo_g, lemak_g, [
 [270,'Asinan Bogor','porsi',200,150,3.0,28.0,3.0,['asinan','asinan bogor'],15],
 ```
 
-## Lampiran B — Tabel olahraga (MET, 2024 Adult Compendium)
+## Lampiran B. Tabel olahraga (MET, 2024 Adult Compendium)
 
-Format: `[id, nama_indonesia, MET, compendium_code, aliases]`. Zumba dan SKJ adalah proksi. Kode `15675` (tenis) perlu dicek ulang.
+Format: `[id, nama_indonesia, MET, compendium_code, aliases]`. Zumba dan SKJ memakai kode aktivitas yang mirip. Kode `15675` (tenis) perlu dicek lagi.
 
 ```js
 // [id, nama_indonesia, MET, compendium_code, aliases]  -- 2024 Adult Compendium
