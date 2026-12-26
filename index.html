@@ -3,20 +3,23 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <!-- CSP: skrip & gaya hanya dari berkas sendiri, tanpa CDN. connect-src 'self'
-       → halaman tidak bisa mengirim data ke server lain (tidak ada API luar).
-       img/media menerima data: & blob: untuk foto hasil kompresi dan struk. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <!-- CSP: hanya memuat berkas dari situs sendiri. data: dan blob: dipakai untuk foto dan struk -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon-180.png">
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#2BC48A">
   <title>Piringku – Pelacak Kalori &amp; Makro Harian</title>
   <meta name="description" content="Piringku: sistem multimedia terintegrasi untuk pemantauan nutrisi. Foto makanan terkompresi, struk makan yang bisa dicetak, pengingat, laporan, dan cadangan terenkripsi.">
   <meta name="color-scheme" content="light dark">
-  <!-- Tema disetel sebelum CSS dimuat (tanpa kedip); skrip eksternal sinkron, sesuai CSP -->
+  <!-- Tema dimuat sebelum CSS supaya halaman tidak berkedip -->
   <script src="js/theme-init.js"></script>
   <link rel="stylesheet" href="style.css">
 </head>
 <body data-tab="dashboard">
-  <!-- Header: streak, navigasi tanggal, pengingat, tujuan & profil -->
+  <a href="#mainContent" class="skip-link">Loncat ke konten utama</a>
+  <h1 class="sr-only">Piringku – Pelacak Kalori &amp; Makro Harian</h1>
+  <!-- Header -->
   <header class="header">
     <div class="header-inner">
       <div class="row gap-2">
@@ -45,8 +48,8 @@
     </div>
   </header>
 
-  <!-- Navigasi tab atas (desktop): dashboard tidak menumpuk, menu pendukung dipisah -->
-  <nav class="top-tabs" aria-label="Menu utama">
+  <!-- Navigasi atas (desktop) -->
+  <nav class="top-tabs" aria-label="Menu utama desktop">
     <div class="top-tabs-inner">
       <button type="button" class="nav-btn top-tab" data-tab="dashboard"><span data-icon="dashboard"></span><span>Beranda</span></button>
       <button type="button" class="nav-btn top-tab" data-tab="checklist"><span data-icon="checkSquare"></span><span>Kebiasaan &amp; Aktivitas</span></button>
@@ -54,12 +57,12 @@
     </div>
   </nav>
 
-  <main class="main">
+  <main class="main" id="mainContent" tabindex="-1">
     <div id="notice" hidden></div>
 
-    <!-- Tab Beranda: ringkasan target + grafik (2 kolom seimbang), lalu 4 kartu waktu makan (grid 2×2) -->
+    <!-- Tab Beranda -->
     <section class="view view-dashboard" aria-label="Beranda">
-      <div id="reminderStrip" hidden></div>
+      <div id="reminderStrip" aria-live="polite" hidden></div>
       <div class="dash-top">
         <div id="budgetCard" class="dash-cell"></div>
         <div id="nutrientsCard" class="dash-cell"></div>
@@ -71,19 +74,19 @@
       <div id="meals" class="meals-grid"></div>
     </section>
 
-    <!-- Tab Kebiasaan & Aktivitas: checklist harian + olahraga -->
+    <!-- Tab Kebiasaan & Aktivitas -->
     <section class="view view-checklist" aria-label="Kebiasaan dan aktivitas">
       <div id="checklistCard"></div>
     </section>
 
-    <!-- Tab Laporan & Statistik: selebar halaman karena memuat tabel & grafik -->
+    <!-- Tab Laporan -->
     <section class="view view-report pane-report" id="reportCard" aria-label="Laporan dan statistik"></section>
 
     <p class="disclaimer">Semua angka di Piringku hanya estimasi, bukan saran medis. Data tersimpan di browser ini saja.</p>
   </main>
 
-  <!-- Navigasi bawah (ponsel/tablet) -->
-  <nav class="bottom-nav" aria-label="Menu utama">
+  <!-- Navigasi bawah (ponsel dan tablet) -->
+  <nav class="bottom-nav" aria-label="Menu utama bawah">
     <div class="bottom-nav-inner">
       <button type="button" class="nav-btn" data-tab="dashboard" aria-label="Beranda (Dashboard)"><span data-icon="dashboard"></span><span>Beranda</span></button>
       <button type="button" class="nav-btn" data-tab="checklist" aria-label="Kebiasaan dan aktivitas"><span data-icon="checkSquare"></span><span>Kebiasaan</span></button>
@@ -92,7 +95,7 @@
       <button type="button" class="nav-btn" data-action="trophies" aria-label="Buka pencapaian yang sudah diraih"><span data-icon="trophy"></span><span>Capaian</span></button>
     </div>
   </nav>
-  <!-- Wilayah live selalu ada di DOM; hanya isi #toast yang berubah -->
+  <!-- Tempat pesan toast -->
   <div id="toastRegion" role="status" aria-live="polite" aria-atomic="true">
     <div id="toast" class="toast" hidden></div>
   </div>
