@@ -1,11 +1,7 @@
-/* Piringku — State UI & render
-   Dimuat sebagai <script> biasa (bukan module) agar bisa dibuka langsung dari file://.
-   Semua file berbagi scope global; urutan muat di index.html penting. */
+/* Tampilan beranda, nutrisi, kebiasaan, dan olahraga */
 'use strict';
 
-/* ------------------------------------------------------------------
-   10. STATE UI (tidak disimpan)
-   ------------------------------------------------------------------ */
+/* === State tampilan (tidak disimpan) === */
 const ui = {
   date: todayKey(),
   tab: 'dashboard',
@@ -15,20 +11,18 @@ const ui = {
   addingHabit: false,
   habitDraft: '',
   focusHabit: false,
-  exType: '',          // kosong = placeholder "-- Pilih jenis olahraga --"
-  exMinDraft: '',      // kosong: pengguna mengetik sendiri durasinya (placeholder "0")
-  moodKey: null,       // sapaan Piri terakhir; animasi masuk hanya saat isinya berubah
+  exType: '',          // belum dipilih
+  exMinDraft: '',      // belum diisi
+  moodKey: null,       // sapaan terakhir, supaya animasi tidak diulang
   lastToday: todayKey(),
   noticeDismissed: null,
-  reportPeriod: '7', // periode laporan kesehatan: '7' | '14' | '30'
+  reportPeriod: '7', // periode laporan: '7', '14', atau '30'
 };
 
-/* ------------------------------------------------------------------
-   11. RENDER
-   ------------------------------------------------------------------ */
+/* === Render === */
 const TABS = ['dashboard', 'checklist', 'report'];
 function render() {
-  if (!TABS.includes(ui.tab)) ui.tab = 'dashboard'; // tab lama (nutrisi/streak) kini bagian beranda / pop-up
+  if (!TABS.includes(ui.tab)) ui.tab = 'dashboard'; // nama tab dari versi lama
   ui.date = clampToToday(ui.date);
   ui.lastToday = todayKey();
   renderNotice();
@@ -39,7 +33,7 @@ function render() {
   renderNutrients();
   renderChecklist();
   renderReport();
-  // Streak & Pencapaian kini pop-up (lihat streak.js), bukan kartu dashboard
+  // Streak dan pencapaian ada di streak.js
   document.body.dataset.tab = ui.tab;
   document.querySelectorAll('.nav-btn').forEach(b => {
     const on = b.dataset.tab === ui.tab;
@@ -48,12 +42,12 @@ function render() {
   });
 }
 
-// Angka kkal + satuan kecil (".kcal-unit")
+// Angka kkal dengan satuan kecil
 function kcalText(n, cls) {
   return h('span', { class: cls || '' }, fmt(n), h('span', { class: 'kcal-unit', text: 'kkal' }));
 }
 
-// Baca token warna CSS (tema aktif); fallback ke var() agar tetap mengikuti tema
+// Ambil warna dari variabel CSS
 function cssToken(name, fallback) {
   try {
     const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -61,7 +55,7 @@ function cssToken(name, fallback) {
   } catch (_) { return fallback; }
 }
 
-// --- Pemberitahuan penyimpanan (persisten, bukan toast) ---
+// Pesan masalah penyimpanan
 function renderNotice() {
   const el = $('notice');
   if (!el) return;
@@ -90,7 +84,7 @@ function foodIcon(name) {
     [['roti', 'martabak'], '🍞'], [['susu', 'yogurt'], '🥛'], [['sayur', 'bayam', 'kangkung', 'capcay', 'gado', 'pecel'], '🥗'],
     [['tempe', 'tahu'], '🥢'], [['air'], '💧'], [['kentang'], '🍟'], [['gorengan', 'bakwan', 'kerupuk'], '🍘'], [['sambal'], '🌶️'],
   ];
-  // Kata kunci yang muncul paling awal di nama menang ("nasi goreng telur" → 🍚)
+  // Pakai kata kunci yang muncul paling awal, misalnya "nasi goreng telur" jadi nasi
   const hay = ' ' + n + ' ';
   let best = null, bestPos = Infinity;
   for (const [keys, ic] of map) for (const k of keys) {
@@ -100,7 +94,7 @@ function foodIcon(name) {
   return best || '🍽️';
 }
 
-// --- Header ---
+// Header
 function renderHeader() {
   const st = computeStreak();
   const t = currentTargets();
@@ -114,7 +108,7 @@ function renderHeader() {
   $('btnToday').hidden = !isPast;
   document.querySelector('.datenav').classList.toggle('is-past', isPast);
   $('btnNextDay').disabled = ui.date >= todayKey();
-  // Sebelum profil diisi: tidak ada angka kkal bawaan di header
+  // Profil belum diisi, target belum ada
   $('goalPill').replaceChildren(...(t ? [
     h('span', { class: 'goal-pill-name', text: GOALS[state.profile.goal].label }),
     h('span', { class: 't-400', text: '·' }),
@@ -122,7 +116,7 @@ function renderHeader() {
   ] : [h('span', { class: 'goal-pill-name', text: 'Target belum diatur' })]));
 }
 
-// --- Indikator sisa kalori + batang makro ---
+// Sisa kalori dan makro
 function svgEl(tag, attrs) {
   const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
   for (const k in attrs) el.setAttribute(k, attrs[k]);
@@ -140,7 +134,7 @@ function targetPercents(t) {
   return { fat, protein, carbs: Math.max(0, 100 - fat - protein) };
 }
 
-// --- Piri, maskot piring: ekspresi mengikuti status kalori (hiasan; angka tetap di teks) ---
+// Maskot Piri, ekspresinya mengikuti jumlah kalori
 function mascot(mood, cls) {
   const A = (tag, attrs) => svgEl(tag, attrs);
   const svg = A('svg', { viewBox: '0 0 64 64', class: 'piri ' + (cls || ''), 'aria-hidden': 'true', focusable: 'false' });
@@ -151,31 +145,26 @@ function mascot(mood, cls) {
     A('ellipse', { cx: 20, cy: 35.5, rx: 4, ry: 2.6, class: 'pm-cheek' }),
     A('ellipse', { cx: 44, cy: 35.5, rx: 4, ry: 2.6, class: 'pm-cheek' }));
   const line = d => A('path', { d, class: 'pm-line', fill: 'none' });
-  if (mood === 'yay') {            // mata tertawa + senyum lebar
+  if (mood === 'yay') {            // senang sekali
     svg.append(line('M22.5 29.5q3-4.5 6 0'), line('M35.5 29.5q3-4.5 6 0'),
       A('path', { d: 'M25.5 36.5h13a6.5 6.5 0 0 1-13 0z', class: 'pm-mouth' }));
-  } else if (mood === 'oops') {    // alis cemas + mulut bergelombang + keringat
+  } else if (mood === 'oops') {    // khawatir
     svg.append(A('circle', { cx: 25.5, cy: 30, r: 2.4, class: 'pm-eye' }), A('circle', { cx: 38.5, cy: 30, r: 2.4, class: 'pm-eye' }),
       line('M21.5 25l7 -1.6'), line('M42.5 25l-7 -1.6'), line('M26.5 40.5q2.8-2.6 5.5 0t5.5 0'),
       A('path', { d: 'M50.5 14c2.4 3.4 3.4 5.2 3.4 7a3.4 3.4 0 0 1-6.8 0c0-1.8 1-3.6 3.4-7z', class: 'pm-drop' }));
-  } else if (mood === 'hungry') {  // mata bulat besar + mulut "o"
+  } else if (mood === 'hungry') {  // kaget
     svg.append(A('circle', { cx: 25.5, cy: 30, r: 2.8, class: 'pm-eye' }), A('circle', { cx: 38.5, cy: 30, r: 2.8, class: 'pm-eye' }),
       A('ellipse', { cx: 32, cy: 39, rx: 2.6, ry: 3, class: 'pm-mouth' }));
-  } else {                         // happy
+  } else {                         // senang
     svg.append(A('circle', { cx: 25.5, cy: 30, r: 2.4, class: 'pm-eye' }), A('circle', { cx: 38.5, cy: 30, r: 2.4, class: 'pm-eye' }),
       line('M27 37q5 5.2 10 0'));
   }
   return svg;
 }
-/* ---------- Sapaan Piri: efek MESIN KETIK (typewriter) ----------
-   Huruf muncul satu per satu dari kiri ke kanan seperti diketik di komputer,
-   dengan kursor "|" berkedip (CSS @keyframes twBlink di style.css).
-   Baris 1 (judul) diketik dulu, lalu baris 2. Animasi hanya diputar saat isi
-   sapaan berubah (mis. dashboard baru dimuat / piring masih kosong), bukan di
-   setiap render ulang. Teks lengkap selalu tersedia untuk pembaca layar
-   lewat aria-label, jadi animasi tidak mengganggu aksesibilitas. */
+/* Efek mengetik pada sapaan Piri.
+   Hanya diputar kalau isi sapaan berubah. Teks lengkap ada di aria-label. */
 const TW_SPEED = 45;       // ms per huruf
-const TW_LINE_PAUSE = 320; // jeda antara baris 1 dan baris 2
+const TW_LINE_PAUSE = 320; // jeda sebelum baris kedua
 let twTimer = null;
 const prefersReducedMotion = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
@@ -183,10 +172,10 @@ function typewrite(lines, cursor) {
   clearTimeout(twTimer);
   let li = 0, ci = 0;
   const step = () => {
-    if (!cursor.isConnected) return;               // kartu sudah dirender ulang
+    if (!cursor.isConnected) return;               // kartu sudah diganti
     const L = lines[li];
     if (!L) { cursor.classList.add('tw-done'); return; }
-    if (ci === 0) L.el.after(cursor);              // kursor pindah ke baris yang sedang diketik
+    if (ci === 0) L.el.after(cursor);              // pindahkan kursor
     ci++;
     L.el.textContent = L.text.slice(0, ci);
     if (ci >= L.text.length) { li++; ci = 0; twTimer = setTimeout(step, TW_LINE_PAUSE); return; }
@@ -227,8 +216,7 @@ function budgetMood(hasFood, ex, net, target, isToday) {
 }
 
 function renderBudget() {
-  // Target hanya ada setelah Profil & Tujuan disimpan; sebelum itu null
-  // (tidak ada angka bawaan seperti 1.373 kkal / BMR 1.144 kkal / 77·181·38 g).
+  // Bernilai null kalau profil belum diisi
   if (!state.profileSet) { renderBudgetEmpty(); return; }
   const t = calcTargets(state.profile);
   const log = getLog(ui.date);
@@ -240,11 +228,11 @@ function renderBudget() {
   const pct = macroPercents(P, C, F, targetPercents(t));
   const mood = budgetMood(log.foods.length > 0, ex, food - ex, t.kcal, ui.date === todayKey());
 
-  // Lingkaran tiga perempat: panjang busur ∝ asupan / target
+  // Panjang busur sesuai asupan dibagi target
   const R = 44, CIRC = 2 * Math.PI * R, ARC = CIRC * 0.75;
   const frac = clamp((food - ex) / (t.kcal || 1), 0, 1);
   const svg = svgEl('svg', { viewBox: '0 0 100 100', class: 'ring-svg' });
-  // Warna dari token CSS (ikut tema); kelas .over menandai kondisi berlebih
+  // Kelas .over dipakai kalau melebihi target
   const track = svgEl('circle', { cx: 50, cy: 50, r: R, fill: 'none', 'stroke-width': 8, 'stroke-linecap': 'round', 'stroke-dasharray': ARC + ' ' + CIRC, transform: 'rotate(135 50 50)', class: 'ring-track' });
   const prog = svgEl('circle', { cx: 50, cy: 50, r: R, fill: 'none', 'stroke-width': 8, 'stroke-linecap': 'round', 'stroke-dasharray': (ARC * (under ? frac : 1)) + ' ' + CIRC, transform: 'rotate(135 50 50)', class: 'ring-progress' + (under ? '' : ' over') });
   track.style.stroke = cssToken('--ring-track', 'var(--ring-track)');
@@ -295,8 +283,7 @@ function renderBudget() {
   ));
 }
 
-// Ringkasan kalori sebelum profil diisi: Target —, Dimakan & Olahraga dari catatan
-// (awalnya 0), makro "x / — g", cincin kosong, ajakan mengisi profil.
+// Tampilan kalori sebelum profil diisi
 function renderBudgetEmpty() {
   const log = getLog(ui.date);
   const food = Math.round(sum(log.foods, 'kcal'));
@@ -354,7 +341,7 @@ function defaultMeal() {
   return hr < 10 ? 'sarapan' : hr < 15 ? 'siang' : hr < 18 ? 'camilan' : 'malam';
 }
 
-/// --- Catatan per waktu makan (grid 2×2: Sarapan, Makan Siang, Makan Malam, Camilan) ---
+// Catatan per waktu makan
 const MEAL_EMOJI = { sarapan: '🌤️', siang: '🍛', malam: '🌙', camilan: '🍪' };
 function renderMeals() {
   const log = getLog(ui.date);
@@ -362,7 +349,7 @@ function renderMeals() {
     const foods = log.foods.filter(f => f.meal === m.id);
     const kcal = Math.round(sum(foods, 'kcal'));
     const macroDot = (cls, val, word) => h('span', { class: 'mm' }, h('i', { class: 'dot ' + cls }), fmt1(val) + 'g ' + word);
-    // Tombol Cetak Struk WAJIB disabled bila sesi makan ini belum punya foto makanan
+    // Tombol nonaktif kalau belum ada foto
     const ready = receiptReady(m.id, ui.date);
     const hintId = 'struk-hint-' + m.id;
     const struk = h('button', {
@@ -422,7 +409,7 @@ function deleteFood(id) {
   }
 }
 
-// --- Nutrisi harian & mingguan ---
+// Nutrisi harian dan mingguan
 function macroRow(dotCls, label, eaten, target, pctVal, unit) {
   return h('div', { class: 'macro-row' },
     h('div', { class: 'macro-row-name' }, h('i', { class: 'dot-lg ' + dotCls }), h('span', { text: label })),
@@ -444,14 +431,14 @@ function weekData(mondayKey) {
 }
 
 function renderNutrients() {
-  // Profil belum diisi → t null: angka asupan tetap tampil, kolom target berisi "–"
+  // t bernilai null kalau profil belum diisi
   const t = currentTargets();
   const tPct = t ? targetPercents(t) : null;
   const tv = k => (t ? t[k] : null);
   const tKcalText = () => (t ? '/ ' + fmt(t.kcal) + ' kkal' : '/ — kkal');
-  const seg = h('div', { class: 'seg' },
-    h('button', { type: 'button', class: 'seg-btn' + (ui.nutTab === 'daily' ? ' active' : ''), onclick: () => { ui.nutTab = 'daily'; renderNutrients(); }, text: 'Harian' }),
-    h('button', { type: 'button', class: 'seg-btn' + (ui.nutTab === 'weekly' ? ' active' : ''), onclick: () => { ui.nutTab = 'weekly'; renderNutrients(); }, text: 'Mingguan' }),
+  const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Periode ringkasan nutrisi' },
+    h('button', { type: 'button', class: 'seg-btn' + (ui.nutTab === 'daily' ? ' active' : ''), 'aria-pressed': ui.nutTab === 'daily' ? 'true' : 'false', onclick: () => { ui.nutTab = 'daily'; renderNutrients(); }, text: 'Harian' }),
+    h('button', { type: 'button', class: 'seg-btn' + (ui.nutTab === 'weekly' ? ' active' : ''), 'aria-pressed': ui.nutTab === 'weekly' ? 'true' : 'false', onclick: () => { ui.nutTab = 'weekly'; renderNutrients(); }, text: 'Mingguan' }),
   );
 
   let body;
@@ -461,7 +448,7 @@ function renderNutrients() {
     const kcal = Math.round(sum(log.foods, 'kcal'));
     const has = log.foods.length > 0 && P + C + F > 0;
     const pct = macroPercents(P, C, F, { fat: 0, carbs: 0, protein: 0 });
-    // Diagram lingkaran dengan conic-gradient: sudut ∝ kontribusi kalori
+    // Diagram lingkaran dari conic-gradient
     const a1 = pct.protein * 3.6, a2 = a1 + pct.carbs * 3.6;
     const pie = h('div', { class: 'pie', role: 'img', 'aria-label': has ? 'Protein ' + pct.protein + '%, karbohidrat ' + pct.carbs + '%, lemak ' + pct.fat + '%' : 'Belum ada data makro' });
     const cF = cssToken('--c-fat', 'var(--c-fat)'), cC = cssToken('--c-carb', 'var(--c-carb)'), cP = cssToken('--c-protein', 'var(--c-protein)');
@@ -565,7 +552,7 @@ function detailRow(label, value, cls) {
   return h('div', { class: 'detail-row' }, h('span', { class: 't-400', text: label }), h('span', { class: 'mono ' + (cls || ''), text: value }));
 }
 
-// --- Checklist kebiasaan ---
+// Checklist kebiasaan
 function renderChecklist() {
   const log = getLog(ui.date);
   const habits = state.habits;
@@ -575,7 +562,7 @@ function renderChecklist() {
   const toggle = id => {
     const hb = habits.find(x => x.id === id);
     if (!hb) return;
-    if (hb.type === 'water') { toggleWater(ui.date); return; } // centang = isi target; batal = kembali ke ml sebelumnya
+    if (hb.type === 'water') { toggleWater(ui.date); return; } // batal centang mengembalikan jumlah ml sebelumnya
     mutateLog(ui.date, l => { l.done[id] = !habitDone(l, hb); });
   };
   const checkBtn = (id, done, color, label) => h('button', { type: 'button', class: 'check-btn ' + color, 'aria-pressed': done ? 'true' : 'false', 'aria-label': (done ? 'Batalkan centang ' : 'Centang ') + label, onclick: () => toggle(id) },
@@ -628,7 +615,7 @@ function renderChecklist() {
       ui.habitDraft = '';
       commit();
     } }, input, h('button', { type: 'submit', class: 'btn-emerald', text: 'Tambah' }));
-    // Fokus hanya saat form baru dibuka, bukan setiap render ulang
+    // Fokus hanya saat form baru dibuka
     if (ui.focusHabit) { ui.focusHabit = false; setTimeout(() => { input.focus(); input.setSelectionRange(input.value.length, input.value.length); }, 0); }
   }
 
@@ -646,20 +633,20 @@ function renderChecklist() {
   ));
 }
 
-// Status "selesai" air diturunkan dari total ml (lihat habitDone), tidak disimpan di done.
+// Status air dihitung dari total ml
 function addWater(ml) {
-  mutateLog(ui.date, l => { l.water = clamp((l.water || 0) + ml, 0, 6000); delete l.waterPrev; }); // input manual = nilai baru, lupakan ml sebelum centang
+  mutateLog(ui.date, l => { l.water = clamp((l.water || 0) + ml, 0, 6000); delete l.waterPrev; }); // ml sebelum centang tidak dipakai lagi
 }
 
-// --- Olahraga: pilih jenis + durasi, kkal = MET × berat × jam (perkiraan) ---
+// Olahraga
 const exerciseChoices = () => EXERCISE_DB.filter(e => e.id !== 'lainnya');
 const EX_MIN_MSG = 'Durasi harus antara ' + EX_MIN_MIN + ' dan ' + EX_MIN_MAX + ' menit.';
 
 function exerciseHabit(hb, log, done) {
   const choices = exerciseChoices();
-  // Tidak ada pilihan otomatis: placeholder sampai pengguna memilih sendiri
+  // Jenis olahraga harus dipilih dulu
   if (ui.exType && !choices.some(e => e.id === ui.exType)) ui.exType = '';
-  // Berat hanya dipakai bila profil sudah diisi; sebelum itu estimasi 0 kkal
+  // Berat diambil dari profil kalau sudah diisi
   const weight = state.profileSet ? num(state.profile.weight, 0) : 0;
   const exs = log.exercises || [];
   const totalKcal = logExerciseKcal(log), totalMin = logExerciseMin(log);
@@ -668,12 +655,14 @@ function exerciseHabit(hb, log, done) {
     h('option', { value: '', text: '-- Pilih jenis olahraga --' }),
     choices.map(e => h('option', { value: e.id, text: e.name })));
   sel.value = ui.exType;
-  const minInput = h('input', { type: 'number', min: String(EX_MIN_MIN), max: String(EX_MIN_MAX), step: '1', inputmode: 'numeric', class: 'input', value: ui.exMinDraft, placeholder: '0', 'aria-label': 'Durasi olahraga dalam menit (' + EX_MIN_MIN + '–' + EX_MIN_MAX + ')' });
-  const preview = h('span', { class: 'ex-preview', 'aria-live': 'polite' });
+  const preview = h('span', { class: 'ex-preview', id: 'exPreview', 'aria-live': 'polite' });
+  const minInput = h('input', { type: 'number', min: String(EX_MIN_MIN), max: String(EX_MIN_MAX), step: '1', inputmode: 'numeric', class: 'input', value: ui.exMinDraft, placeholder: '0', 'aria-label': 'Durasi olahraga dalam menit (' + EX_MIN_MIN + '–' + EX_MIN_MAX + ')', 'aria-describedby': 'exPreview' });
   const minValid = () => { const m = num(minInput.value, NaN); return Number.isFinite(m) && m >= EX_MIN_MIN && m <= EX_MIN_MAX; };
   const updatePreview = () => {
-    // Belum diisi → estimasi 0 kkal (bukan pesan galat)
-    if (minInput.value.trim() !== '' && !minValid()) { preview.className = 'ex-preview err'; preview.replaceChildren(h('span', { text: EX_MIN_MSG })); return; }
+    // Belum diisi, tampilkan 0 kkal
+    const bad = minInput.value.trim() !== '' && !minValid();
+    minInput.setAttribute('aria-invalid', bad ? 'true' : 'false');
+    if (bad) { preview.className = 'ex-preview err'; preview.replaceChildren(h('span', { text: EX_MIN_MSG })); return; }
     const kcal = sel.value && weight > 0 && minValid() ? calcExerciseKcal(sel.value, num(minInput.value, 0), weight) : 0;
     preview.className = 'ex-preview';
     preview.replaceChildren(h('span', { text: '≈ ' + fmt(kcal) }), h('span', { class: 'kcal-unit', text: 'kkal' }));
@@ -692,7 +681,7 @@ function exerciseHabit(hb, log, done) {
     if (!ex) return;
     const min = Math.round(num(minInput.value, 0));
     const entry = { id: uid('x'), type: ex.id, name: ex.name, min, kcal: calcExerciseKcal(ex.id, min, weight) };
-    ui.exMinDraft = ''; ui.exType = ''; // form kembali kosong setelah ditambahkan
+    ui.exMinDraft = ''; ui.exType = ''; // kosongkan form
     mutateLog(ui.date, l => { if (!Array.isArray(l.exercises)) l.exercises = []; l.exercises.push(entry); });
   } },
     sel,

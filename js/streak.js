@@ -1,15 +1,7 @@
-/* Piringku — Streak, Pencapaian & Surat Perayaan
-   - Pop-up Streak (🔥 di header)     : status streak, progres target berikutnya,
-                                        milestone sudah & belum tercapai.
-   - Pop-up Pencapaian (🏆 di header) : HANYA lencana & hadiah yang sudah diraih;
-                                        empty state bila belum ada.
-   - Rayakan Streak : amplop yang bisa dibuka; isinya pesan yang berganti
-                      tiap hari (Senin–Minggu). Streak 7, 14, dan 30 hari
-                      mendapat surat khusus beserta hadiahnya.
-   ------------------------------------------------------------------ */
+/* Pop-up streak, pop-up pencapaian, dan surat perayaan */
 'use strict';
 
-// Pesan harian, indeks = Date.getDay() (0 = Minggu)
+// Pesan harian, urutannya sama dengan getDay() (0 = Minggu)
 const DAY_LETTERS = [
   { day: 'Minggu', title: 'Minggu yang Tenang', text: 'Hari santai bukan berarti lupa diri. Isi piringmu dengan yang segar, lalu nikmati harinya pelan-pelan. Besok kita mulai lagi dengan semangat penuh.' },
   { day: 'Senin', title: 'Senin Penuh Tenaga', text: 'Minggu baru, semangat baru! Sarapan dulu sebelum berangkat, otakmu butuh bahan bakar untuk kuliah dan kerja seharian.' },
@@ -19,18 +11,16 @@ const DAY_LETTERS = [
   { day: 'Jumat', title: 'Jumat Berkah', text: 'Rayakan minggu ini dengan makanan bergizi, bukan cuma yang digoreng. Kamu sudah berusaha keras, sekarang waktunya bernapas lega.' },
   { day: 'Sabtu', title: 'Sabtu Ceria', text: 'Akhir pekan boleh santai, tapi piring tetap seimbang ya. Sayur juga ingin diajak jalan-jalan bersamamu hari ini.' },
 ];
-// Surat khusus untuk streak berturut-turut, dari yang tertinggi
+// Surat untuk streak, dari yang terbesar
 const MILESTONE_LETTERS = [
   { days: 30, id: 'streak30', icon: '👑', title: 'Legenda 30 Hari!', text: 'Sebulan penuh kamu mencatat tanpa putus. Ini sudah bukan kebiasaan lagi — ini sudah jadi bagian dari dirimu. Mulai hari ini kamu resmi Legenda Piring!', colors: ['#E2B33C', '#FFD966', '#FFF1B8', '#F5A524', '#FFFFFF'] },
   { days: 14, id: 'streak14', icon: '🛡️', title: 'Dua Minggu Konsisten!', text: 'Empat belas hari berturut-turut! Kamu membuktikan bahwa disiplin bisa terasa menyenangkan. Piri resmi mengangkatmu jadi Sahabat Piring.', colors: ['#3D7BF2', '#7FB0FF', '#2BC48A', '#BDE8FF', '#FFFFFF'] },
   { days: 7, id: 'streak7', icon: '🌟', title: 'Seminggu Penuh!', text: 'Tujuh hari tanpa putus. Benih kebiasaan baik itu sudah mulai tumbuh — Piri bangga sekali sama kamu. Ini bintang pertamamu!', colors: ['#F5A524', '#FFD166', '#EF4B4B', '#2BC48A', '#FFFFFF'] },
 ];
 
-/* ---------- Pop-up, bukan kartu dashboard ----------
-   Dashboard dibuat ringkas: Streak & Pencapaian tidak lagi menumpuk di
-   kolom kanan, tapi dibuka lewat tombol 🔥 dan 🏆 di header. */
-function openAchievementsModal() { openStreakModal(); }   // nama lama tetap dipakai
-function openTrophies() { openTrophiesModal(); }          // nama lama tetap dipakai
+/* Pop-up streak dan pencapaian */
+function openAchievementsModal() { openStreakModal(); }   // nama lama masih dipakai
+function openTrophies() { openTrophiesModal(); }          // nama lama masih dipakai
 
 function achievementRow(a, st, done) {
   const date = state.achievements[a.id];
@@ -50,10 +40,10 @@ function achievementRow(a, st, done) {
             h('div', { class: 'track-xs dark', 'aria-hidden': 'true' }, h('div', { class: 'fill bg-amber', style: { width: (prog / a.max * 100) + '%' } }))))));
 }
 
-// Lencana streak (berbasis hari) sebagai milestone, urut dari yang terdekat
+// Lencana streak, urut dari yang terdekat
 const streakMilestones = () => ACHIEVEMENTS.filter(a => /^streak\d+$/.test(a.id)).sort((a, b) => a.max - b.max);
 
-// Isi pop-up Streak: status aktif, progres target berikutnya, milestone sudah & belum tercapai
+// Isi pop-up streak
 function streakModalContent() {
   const st = achievementStats();
   const miles = streakMilestones();
@@ -96,7 +86,7 @@ function openStreakModal() {
   openModal(box);
 }
 
-// Isi pop-up Pencapaian: HANYA yang sudah diraih (+ hadiah aktif)
+// Isi pop-up pencapaian, hanya yang sudah diraih
 function trophiesModalContent() {
   const st = achievementStats();
   const got = ACHIEVEMENTS.filter(a => state.achievements[a.id])
@@ -126,11 +116,11 @@ function openTrophiesModal() {
   openModal(box);
 }
 
-// --- Surat perayaan ---
+// Surat perayaan
 function pickLetter() {
   const st = computeStreak();
   const today = todayKey();
-  // Surat khusus muncul di hari streak menyentuh 7/14/30, atau di hari lencananya terbuka
+  // Surat khusus muncul saat streak mencapai 7, 14, atau 30 hari
   const m = MILESTONE_LETTERS.find(x => st.current === x.days || state.achievements[x.id] === today);
   if (m) return { milestone: m, st };
   return { day: DAY_LETTERS[new Date().getDay()], st };
@@ -139,9 +129,10 @@ function pickLetter() {
 function openLetter() {
   const { milestone: m, day, st } = pickLetter();
   const reward = m ? STREAK_REWARDS.find(r => r.id === m.id) : null;
-  const paper = h('div', { class: 'letter-paper' },
+  const titleEl = h('h3', { class: 'letter-title', tabindex: '-1', text: m ? m.icon + ' ' + m.title : 'Selamat hari ' + day.day + '!' });
+  const paper = h('div', { class: 'letter-paper', id: 'letterPaper', role: 'region', 'aria-label': 'Isi surat perayaan', hidden: true },
     h('p', { class: 'letter-to', text: 'Untuk kamu,' }),
-    h('h3', { class: 'letter-title', text: m ? m.icon + ' ' + m.title : 'Selamat hari ' + day.day + '!' }),
+    titleEl,
     m ? null : h('p', { class: 'letter-sub', text: day.title }),
     h('p', { class: 'letter-text', text: m ? m.text : day.text }),
     h('p', { class: 'letter-streak mono', text: st.current > 0 ? '🔥 Streak ' + st.current + ' hari · rekor ' + st.longest : '🔥 Mulai streak-mu hari ini!' }),
@@ -150,24 +141,32 @@ function openLetter() {
       h('span', { class: 'letter-stamp', text: '★ ' + reward.stamp + ' ★' }),
       h('span', { class: 'fs-11', text: reward.name })),
     h('p', { class: 'letter-sign', text: '— Piri 💚' }));
-  const env = h('button', { type: 'button', class: 'envelope' + (m ? ' gold' : ''), 'aria-label': 'Buka surat' },
-    h('span', { class: 'env-back' }),
+  // Tombol amplop terpisah dari konten heading/region agar valid HTML5 & terbaca pembaca layar
+  const trigger = h('button', { type: 'button', class: 'env-trigger', 'aria-expanded': 'false', 'aria-controls': 'letterPaper', 'aria-label': 'Buka surat perayaan' },
+    h('span', { class: 'env-seal', 'aria-hidden': 'true', text: m ? m.icon : '💌' }));
+  const env = h('div', { class: 'envelope' + (m ? ' gold' : '') },
+    h('span', { class: 'env-back', 'aria-hidden': 'true' }),
     paper,
-    h('span', { class: 'env-front' }),
-    h('span', { class: 'env-flap' }),
-    h('span', { class: 'env-seal', text: m ? m.icon : '💌' }));
+    h('span', { class: 'env-front', 'aria-hidden': 'true' }),
+    h('span', { class: 'env-flap', 'aria-hidden': 'true' }),
+    trigger);
   const hint = h('p', { class: 'letter-hint', text: 'Ketuk amplop untuk membuka' });
   let opened = false;
-  env.addEventListener('click', () => {
+  trigger.addEventListener('click', () => {
     if (opened) return;
     opened = true;
+    paper.hidden = false;
+    void paper.offsetWidth; // paksa reflow agar transisi buka amplop berjalan mulus
+    trigger.setAttribute('aria-expanded', 'true');
+    trigger.hidden = true;
     env.classList.add('open');
     hint.textContent = m ? 'Selamat! Hadiahmu sudah aktif di struk.' : 'Sampai jumpa di surat besok 👋';
+    setTimeout(() => titleEl.focus(), 400);
     setTimeout(() => confetti(m ? { colors: m.colors, count: 160 } : undefined), 450);
   });
   const box = h('div', { class: 'modal modal-letter', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Surat perayaan streak' },
     h('button', { type: 'button', class: 'close-btn letter-close', 'aria-label': 'Tutup', onclick: closeModal }, icon('x', 'ic-4')),
     env, hint);
   openModal(box);
-  setTimeout(() => env.focus(), 50);
+  setTimeout(() => trigger.focus(), 50);
 }

@@ -1,30 +1,26 @@
-/* Piringku — Penyimpanan, entri, streak & pencapaian
-   Dimuat sebagai <script> biasa (bukan module) agar bisa dibuka langsung dari file://.
-   Semua file berbagi scope global; urutan muat di index.html penting. */
+/* Penyimpanan data, catatan harian, streak, dan pencapaian */
 'use strict';
 
-/* ------------------------------------------------------------------
-   7. PENYIMPANAN (localStorage, satu objek JSON di kunci STORAGE_KEY = "piringku:v3", skema v4)
-   ------------------------------------------------------------------ */
+/* === Penyimpanan (localStorage) === */
 const STATE_VERSION = 4;
 const THEME_KEY = 'piringku:theme';
 const THEMES = ['light', 'dark', 'system'];
 const EX_MIN_MIN = 1, EX_MIN_MAX = 300;
 let state;
 
-// Status penyimpanan untuk UI (banner/toast):
-//  status: 'ok' | 'empty' | 'corrupt' | 'blocked'
-//  backupOk: salinan data rusak berhasil disimpan di STORAGE_KEY + ':backup'
-//  saveFailed: penyimpanan terakhir gagal (kuota penuh / diblokir)
-//  noticeShown: UI boleh menandai notifikasi sudah ditampilkan
+// Status penyimpanan
+// status: 'ok' | 'empty' | 'corrupt' | 'blocked'
+// backupOk: data rusak berhasil disalin ke STORAGE_KEY + ':backup'
+// saveFailed: penyimpanan terakhir gagal
+// noticeShown: pesan sudah ditampilkan
 const storageStatus = { status: 'ok', backupOk: false, saveFailed: false, noticeShown: false };
-let userChanged = false; // true setelah pengguna mengubah data (commit)
+let userChanged = false; // true kalau pengguna sudah mengubah data
 
 function blankState() {
   return {
     v: STATE_VERSION, profile: { ...EMPTY_PROFILE }, logs: {},
     habits: DEFAULT_HABITS.map(x => ({ ...x })), achievements: {}, theme: 'system',
-    profileSet: false, // mode awal: profil kosong sampai pengguna mengisinya sendiri
+    profileSet: false, // profil awal kosong
     settings: cloneSettings(DEFAULT_SETTINGS),
     reminders: dedupeReminders(DEFAULT_REMINDERS.map(r => ({ ...r, days: r.days.slice() }))),
     mediaStats: { count: 0, origBytes: 0, outBytes: 0 },
@@ -32,7 +28,7 @@ function blankState() {
 }
 function blankLog() { return { foods: [], done: {}, water: 0, exercises: [], rdone: {} }; }
 
-// settings hanya dua tingkat, jadi salinan dangkal per grup sudah cukup
+// Salin pengaturan per grup
 function cloneSettings(s) {
   const out = {};
   for (const k of Object.keys(s)) out[k] = { ...s[k] };
@@ -43,13 +39,13 @@ const str = (v, max) => (typeof v === 'string' ? v : '').slice(0, max);
 const isPlainObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 const sanitizeTheme = t => (THEMES.includes(t) ? t : 'system');
 
-// Profil lengkap = semua isian fisik & tujuan sudah dipilih pengguna
+// Cek apakah semua isian profil sudah lengkap
 function isProfileComplete(p) {
   if (!isPlainObj(p)) return false;
   const n = k => Number.isFinite(Number(p[k])) && p[k] !== null && p[k] !== '';
-  return (p.gender === 'male' || p.gender === 'female') && n('age') && n('weight') && n('height') && p.activity in ACTIVITY && p.goal in GOALS;
+  return (p.gender === 'male' || p.gender === 'female') && n('age') && n('weight') && n('height') && hasKey(ACTIVITY, p.activity) && hasKey(GOALS, p.goal);
 }
-// Target hanya ada setelah profil diisi; sebelum itu null (UI: "Target belum diatur")
+// Bernilai null kalau profil belum diisi
 function currentTargets() {
   return state && state.profileSet ? calcTargets(state.profile) : null;
 }
@@ -61,24 +57,18 @@ function sanitizeProfile(p) {
     age: Math.round(clamp(num(p.age, DEFAULT_PROFILE.age), 15, 80)),
     weight: r1(clamp(num(p.weight, DEFAULT_PROFILE.weight), 30, 250)),
     height: r1(clamp(num(p.height, DEFAULT_PROFILE.height), 120, 230)),
-    activity: p.activity in ACTIVITY ? p.activity : DEFAULT_PROFILE.activity,
-    goal: p.goal in GOALS ? p.goal : DEFAULT_PROFILE.goal,
+    activity: hasKey(ACTIVITY, p.activity) ? p.activity : DEFAULT_PROFILE.activity,
+    goal: hasKey(GOALS, p.goal) ? p.goal : DEFAULT_PROFILE.goal,
   };
 }
 
-/* ---------- Pengaturan: setiap nilai dijepit ke rentang yang wajar ---------- */
+/* Validasi pengaturan */
 const HHMM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const isTime = t => typeof t === 'string' && HHMM_RE.test(t);
 
-/* ---------- Deduplikasi pengingat ----------
-   1. id harus unik.
-   2. Pengingat yang TIDAK dibuat lewat form manual (bawaan / hasil migrasi data
-      lama) tidak boleh punya NAMA yang sama — jadi "Sarapan" kedua (mis. jam
-      10:00 yang tertaut ke Camilan) otomatis dibuang. Yang pertama dipertahankan.
-   3. Pengingat buatan pengguna (custom: true) boleh bernama sama dengan yang
-      lain, asal tidak persis sama label + jam.
-   Dipakai saat inisialisasi bawaan, memuat/migrasi localStorage, menambah/
-   mengedit, dan saat render. */
+/* Buang pengingat ganda.
+   Pengingat bawaan tidak boleh punya nama yang sama. Pengingat buatan pengguna
+   boleh sama namanya asal jamnya berbeda. */
 const reminderName = r => String(r && r.label || '').toLowerCase().replace(/\s+/g, ' ').trim();
 const reminderKey = r => reminderName(r) + '|' + String(r && r.time || '');
 function dedupeReminders(list) {
@@ -94,7 +84,7 @@ function dedupeReminders(list) {
   }
   return out;
 }
-// Apakah ada pengingat lain (id berbeda) dengan label+jam yang sama?
+// Cek pengingat lain dengan label dan jam yang sama
 function reminderConflict(list, label, time, exceptId) {
   const k = reminderKey({ label, time });
   return (list || []).some(r => r.id !== exceptId && reminderKey(r) === k);
@@ -106,12 +96,11 @@ function sanitizeSettings(raw) {
   const s = isPlainObj(raw) ? raw : {};
   const ph = isPlainObj(s.photos) ? s.photos : {};
   const nt = isPlainObj(s.notify) ? s.notify : {};
-  // Pengaturan lama (vision/API key, sensor langkah) sengaja tidak dibawa:
-  // dengan begitu API key yang pernah tersimpan ikut terhapus saat migrasi.
+  // API key dan pengaturan sensor dari versi lama tidak dibawa
   return {
     photos: {
       enabled: ph.enabled !== false,
-      preset: ph.preset in PHOTO_PRESETS ? ph.preset : d.photos.preset,
+      preset: hasKey(PHOTO_PRESETS, ph.preset) ? ph.preset : d.photos.preset,
       keepDays: clampInt(ph.keepDays, d.photos.keepDays, 1, 365),
     },
     notify: { enabled: nt.enabled !== false, sound: nt.sound !== false },
@@ -120,8 +109,8 @@ function sanitizeSettings(raw) {
 
 function sanitizeReminder(x) {
   if (!isPlainObj(x)) return null;
-  if (x.type === 'move') return null; // pengingat gerak dihapus bersama fitur langkah
-  const type = x.type in REMINDER_TYPES ? x.type : 'meal';
+  if (x.type === 'move') return null; // pengingat gerak sudah tidak ada
+  const type = hasKey(REMINDER_TYPES, x.type) ? x.type : 'meal';
   const label = str(x.label, MAX_NAME + 20).trim();
   if (!label) return null;
   let days = Array.isArray(x.days) ? x.days.map(d => Math.round(num(d, 0))).filter(d => d >= 1 && d <= 7) : [];
@@ -141,7 +130,7 @@ function sanitizeFoodEntry(x) {
   if (!isPlainObj(x)) return null;
   const name = str(x.name, 60).trim();
   if (!name) return null;
-  // fid/amt/mode/sug: dari mana entri dibuat, dipakai untuk saran otomatis
+  // fid/amt/mode/sug: asal entri, dipakai untuk saran otomatis
   const food = typeof x.fid === 'string' ? findFood(x.fid) : null;
   return {
     id: str(x.id, 60) || uid('f'),
@@ -175,19 +164,30 @@ function sanitizeExercise(x) {
   };
 }
 
+function isSafeMapKey(k) {
+  return k && k !== '__proto__' && k !== 'constructor' && k !== 'prototype';
+}
+
+function isQuotaError(e) {
+  return !!(e && (e.name === 'QuotaExceededError' || e.name === 'NS_ERROR_DOM_QUOTA_REACHED' || e.code === 22 || e.code === 1014));
+}
+
 function sanitizeLog(l) {
   if (!isPlainObj(l)) return blankLog();
   const done = {};
-  if (isPlainObj(l.done)) for (const hk of Object.keys(l.done)) if (l.done[hk] === true) done[str(hk, 60)] = true;
+  if (isPlainObj(l.done)) for (const hk of Object.keys(l.done)) { const sk = str(hk, 60); if (isSafeMapKey(sk) && l.done[hk] === true) done[sk] = true; }
   const exercises = Array.isArray(l.exercises) ? l.exercises.map(sanitizeExercise).filter(Boolean).slice(0, 50) : [];
-  // Migrasi v1: exMin/exKcal manual → satu entri olahraga "lama"
+  // Data v1: exMin/exKcal diubah jadi satu entri olahraga
   const oldMin = num(l.exMin, 0), oldKcal = num(l.exKcal, 0);
   if (!Array.isArray(l.exercises) && (oldKcal > 0 || oldMin > 0)) {
     exercises.push({ id: uid('x'), type: 'lainnya', name: 'Olahraga (lama)', min: clampExMin(oldMin), kcal: Math.round(clamp(oldKcal, 0, 5000)) });
   }
-  // Pengingat yang sudah ditandai selesai pada hari itu
+  // Pengingat yang sudah ditandai selesai
   const rdone = {};
-  if (isPlainObj(l.rdone)) for (const rk of Object.keys(l.rdone)) if (l.rdone[rk] === true) rdone[str(rk, 60)] = true;
+  if (isPlainObj(l.rdone)) for (const rk of Object.keys(l.rdone)) { const sk = str(rk, 60); if (isSafeMapKey(sk) && l.rdone[rk] === true) rdone[sk] = true; }
+  // Jumlah ml dari tiap pengingat minum
+  const rml = {};
+  if (isPlainObj(l.rml)) for (const rk of Object.keys(l.rml)) { const sk = str(rk, 60); if (isSafeMapKey(sk) && rdone[sk]) rml[sk] = clampInt(l.rml[rk], 0, 0, 1500); }
   return {
     foods: Array.isArray(l.foods) ? l.foods.map(sanitizeFoodEntry).filter(Boolean) : [],
     done,
@@ -195,19 +195,17 @@ function sanitizeLog(l) {
     ...(l.waterPrev != null && isFinite(Number(l.waterPrev)) ? { waterPrev: Math.round(clamp(Number(l.waterPrev), 0, WATER_TARGET - 1)) } : {}),
     exercises,
     rdone,
+    ...(Object.keys(rml).length ? { rml } : {}),
   };
 }
 
-// Juga berfungsi sebagai migrasi v1 → v2: customFoods dibuang (entri yang sudah
-// tercatat di log.foods tetap utuh karena berupa salinan nilai).
+// Validasi seluruh data, sekaligus mengubah data versi lama ke format sekarang
 function sanitize(raw) {
   const s = blankState();
   if (!isPlainObj(raw)) return s;
-  // Profil dianggap terisi HANYA bila pengguna pernah menyimpannya sendiri
-  // (profileSet === true) dan semua isiannya lengkap. Tidak ada tebakan dari
-  // data lama, jadi tidak ada BMR/target bawaan yang muncul diam-diam.
+  // Profil dianggap terisi kalau pernah disimpan dan isinya lengkap
   s.profileSet = raw.profileSet === true && isProfileComplete(raw.profile);
-  // Profil belum diisi → tetap kosong (tidak ada angka bawaan yang tampil)
+  // Profil belum diisi tetap kosong
   s.profile = s.profileSet ? sanitizeProfile(raw.profile) : { ...EMPTY_PROFILE };
   s.theme = sanitizeTheme(raw.theme);
   if (Array.isArray(raw.habits) && raw.habits.length) {
@@ -223,9 +221,9 @@ function sanitize(raw) {
     }
   }
   if (isPlainObj(raw.achievements)) {
-    for (const id of Object.keys(raw.achievements)) if (isDateKey(raw.achievements[id])) s.achievements[str(id, 40)] = raw.achievements[id];
+    for (const id of Object.keys(raw.achievements)) { const sk = str(id, 40); if (isSafeMapKey(sk) && isDateKey(raw.achievements[id])) s.achievements[sk] = raw.achievements[id]; }
   }
-  // Migrasi v2/v3 → v4: settings dibentuk ulang, langkah & API key dibuang
+  // Pengaturan versi lama dibentuk ulang
   s.settings = sanitizeSettings(raw.settings);
   if (Array.isArray(raw.reminders)) {
     s.reminders = dedupeReminders(raw.reminders.map(sanitizeReminder).filter(Boolean)).slice(0, MAX_REMINDERS);
@@ -237,14 +235,13 @@ function sanitize(raw) {
       outBytes: Math.round(clamp(num(raw.mediaStats.outBytes, 0), 0, 1e12)),
     };
   }
-  // Data contoh versi lama (prototipe) dibuang saat dimuat
+  // Buang data contoh dari versi lama
   if (raw.sample === true || raw.seeded === true || raw.demo === true) { s.logs = {}; s.achievements = {}; }
   return s;
 }
 
-// Hasil: { state, fresh, status }. state null → pakai blankState().
-// Data rusak TIDAK langsung ditimpa: salinan disimpan ke ':backup' dan save()
-// menahan diri sampai pengguna benar-benar mengubah data (jika backup gagal).
+// Hasil: { state, fresh, status }
+// Data rusak disalin dulu ke ':backup' sebelum ditimpa
 function load() {
   let raw = null;
   storageStatus.backupOk = false;
@@ -256,8 +253,7 @@ function load() {
     return { state: null, fresh: true, status: 'blocked' };
   }
   if (!raw) {
-    // Pertama kali dibuka dengan skema baru: buang sisa build lama yang berisi
-    // data contoh (profil, streak, lencana, foto) agar aplikasi benar-benar kosong.
+    // Hapus data dari versi lama
     for (const k of LEGACY_KEYS) { try { localStorage.removeItem(k); } catch (_) { /* abaikan */ } }
     storageStatus.status = 'empty';
     return { state: null, fresh: true, status: 'empty' };
@@ -276,7 +272,7 @@ function load() {
 
 let storageWarned = false;
 function save() {
-  // Jangan timpa data rusak yang belum berhasil dicadangkan sebelum pengguna mengubah sesuatu
+  // Jangan timpa data rusak yang belum ada salinannya
   if (storageStatus.status === 'corrupt' && !storageStatus.backupOk && !userChanged) return false;
   if (storageStatus.status === 'blocked') {
     storageStatus.saveFailed = true;
@@ -286,11 +282,16 @@ function save() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     storageStatus.saveFailed = false;
-    storageWarned = false; // gagal lagi nanti → peringatkan lagi
+    storageWarned = false; // reset supaya peringatan bisa muncul lagi
     return true;
   } catch (e) {
     storageStatus.saveFailed = true;
-    if (!storageWarned) { storageWarned = true; notify('⚠️', 'Gagal menyimpan ke browser. Data hanya bertahan sampai halaman ditutup.'); }
+    if (!storageWarned) {
+      storageWarned = true;
+      notify('⚠️', isQuotaError(e)
+        ? 'Penyimpanan peramban penuh. Hapus foto lama atau cadangkan data di "Keamanan & Privasi".'
+        : 'Gagal menyimpan ke browser. Data hanya bertahan sampai halaman ditutup.');
+    }
     return false;
   }
 }
@@ -314,15 +315,15 @@ function commit() {
   if (typeof render === 'function') render();
 }
 
-/* ---------- Tanggal: batasi ke hari ini (tidak boleh ke masa depan) ---------- */
+/* Tanggal tidak boleh melewati hari ini */
 const isFutureKey = k => k > todayKey();
 const clampToToday = k => (isDateKey(k) && !isFutureKey(k) ? k : todayKey());
 
-/* ---------- Olahraga (kkal = MET bruto × berat kg × jam, perkiraan) ---------- */
+/* Olahraga: kkal = MET x berat (kg) x jam */
 function calcExerciseKcal(type, min, weight) {
   const ex = EXERCISE_DB.find(e => e.id === type) || EXERCISE_DB.find(e => e.id === 'lainnya');
   const m = clampExMin(min);
-  // Berat belum diisi (profil kosong) → estimasi 0 kkal, bukan angka bawaan
+  // Berat belum diisi, hasilnya 0 kkal
   const w = num(weight, 0);
   if (!(w > 0)) return 0;
   return Math.max(0, Math.round((ex ? ex.met : 5) * w * m / 60));
@@ -330,16 +331,15 @@ function calcExerciseKcal(type, min, weight) {
 const logExerciseKcal = log => sum((log && log.exercises) || [], 'kcal');
 const logExerciseMin = log => sum((log && log.exercises) || [], 'min');
 
-/* ---------- Air: centang = target tercapai; batal centang = reset ke 0 ---------- */
+/* Centang air mengisi sampai target, batal centang mengembalikan jumlah sebelumnya */
 function toggleWater(date) {
   let val = 0;
   mutateLog(date, l => {
     if ((l.water || 0) >= WATER_TARGET) {
-      // Batal centang: kembalikan ke jumlah ml sebelum dicentang (jika tercatat), selain itu 0
       l.water = typeof l.waterPrev === 'number' && l.waterPrev < WATER_TARGET ? l.waterPrev : 0;
       delete l.waterPrev;
     } else {
-      l.waterPrev = l.water || 0; // simpan ml sebelum dicentang
+      l.waterPrev = l.water || 0; // simpan jumlah sebelum dicentang
       l.water = WATER_TARGET;
     }
     val = l.water;
@@ -347,21 +347,34 @@ function toggleWater(date) {
   return val;
 }
 
-/* ---------- Pengingat ---------- */
+/* Pengingat */
 const reminderDone = (log, id) => !!(log && log.rdone && log.rdone[id] === true);
 function setReminderDone(date, id, on) {
   mutateLog(date, l => {
     if (!isPlainObj(l.rdone)) l.rdone = {};
-    if (on) l.rdone[id] = true; else delete l.rdone[id];
+    if (on) { l.rdone[id] = true; return; }
+    if (l.rdone[id] === true) undoReminderWater(l, id);
+    delete l.rdone[id];
   });
 }
-// Pengingat yang aktif pada tanggal tertentu (cocok hari dalam seminggu)
+// Kurangi lagi air dari pengingat minum yang dibatalkan
+function undoReminderWater(l, id) {
+  const r = (state.reminders || []).find(x => x.id === id);
+  const noted = isPlainObj(l.rml) && hasKey(l.rml, id);
+  const ml = noted ? num(l.rml[id], 0) : (r && r.type === 'water' ? r.ml || WATER_GLASS : 0);
+  if (noted) delete l.rml[id];
+  if (!ml) return;
+  // Target sedang dicentang, jadi yang dikurangi jumlah sebelum centang
+  if (typeof l.waterPrev === 'number') l.waterPrev = Math.max(0, l.waterPrev - ml);
+  else l.water = Math.max(0, (l.water || 0) - ml);
+}
+// Pengingat yang aktif di tanggal ini
 function remindersOn(date) {
   const dow = ((parseKey(date).getDay() + 6) % 7) + 1; // 1 = Senin
   return dedupeReminders(state.reminders || []).filter(r => r.enabled && r.days.includes(dow));
 }
 
-/* ---------- Tema: 'light' | 'dark' | 'system' ---------- */
+/* Tema: 'light' | 'dark' | 'system' */
 function applyTheme(t) {
   t = sanitizeTheme(t);
   const root = typeof document !== 'undefined' && document.documentElement;
@@ -378,9 +391,7 @@ function setTheme(t) {
   return t;
 }
 
-/* ------------------------------------------------------------------
-   8. PEMBENTUK ENTRI CATATAN
-   ------------------------------------------------------------------ */
+/* === Membuat entri catatan === */
 function buildEntry(meal, item, time) {
   const food = findFood(item.foodId);
   const n = computeNutrition(food, item.mode, item.amount, item.sugarMod);
@@ -391,14 +402,12 @@ function buildEntry(meal, item, time) {
   };
 }
 
-/* ---------- Saran otomatis saat mencatat ----------
-   Tidak ada kalimat yang perlu diketik: daftar pilihan disusun sendiri dari
-   kebiasaan makan pengguna (sering + baru-baru ini, diberi bobot lebih bila
-   waktu makannya sama), dan porsi yang terakhir dipakai ikut diingat.
-   Riwayat masih sedikit → dilengkapi MEAL_STARTERS. */
+/* Saran makanan dari riwayat.
+   Makanan yang sering, baru dimakan, dan di waktu makan yang sama didahulukan.
+   Kalau riwayat masih sedikit, ditambah dari MEAL_STARTERS. */
 function foodIdOf(entry) {
   if (entry.fid && findFood(entry.fid)) return entry.fid;
-  // Entri lama (sebelum v4) hanya menyimpan nama → cocokkan ke database
+  // Entri lama hanya punya nama, jadi dicari di database
   const k = normKey(String(entry.name || '').replace(/\s*\((tanpa|sedikit) gula\)$/, ''));
   const f = FOOD_DB.find(x => normKey(x.name) === k);
   return f ? f.id : null;
@@ -445,24 +454,22 @@ function suggestFoods(meal, limit, refDate) {
   });
 }
 
-/* ------------------------------------------------------------------
-   9. STREAK & PENCAPAIAN
-   ------------------------------------------------------------------ */
+/* === Streak dan pencapaian === */
 const ACHIEVEMENTS = [
   { id: 'first', icon: '🍽️', title: 'Suapan Pertama', desc: 'Catat makanan pertamamu di Piringku.', max: 1, metric: s => s.daysLogged },
   { id: 'streak3', icon: '🔥', title: 'Pemanasan', desc: 'Catat makanan 3 hari berturut-turut.', max: 3, metric: s => s.longest },
   { id: 'streak7', icon: '⭐', title: 'Seminggu Penuh', desc: 'Pertahankan streak 7 hari tanpa putus.', max: 7, metric: s => s.longest },
   { id: 'streak14', icon: '🛡️', title: 'Dua Minggu Konsisten', desc: 'Capai streak pencatatan 14 hari.', max: 14, metric: s => s.longest },
   { id: 'streak30', icon: '👑', title: 'Legenda 30 Hari', desc: 'Selesaikan 30 hari pencatatan berturut-turut.', max: 30, metric: s => s.longest },
-  { id: 'protein', icon: '🥩', title: 'Protein Master', desc: 'Capai minimal 90% target protein dalam sehari.', max: 1, metric: s => s.proteinHit },
-  { id: 'ontarget', icon: '🎯', title: 'Tepat Sasaran', desc: 'Asupan kalori harian dalam ±10% dari target.', max: 1, metric: s => s.onTarget },
+  { id: 'protein', icon: '🥩', title: 'Protein Master', desc: 'Capai minimal 90% target protein dalam sehari.', max: 1, basis: 'pengaturan', metric: s => s.proteinHit },
+  { id: 'ontarget', icon: '🎯', title: 'Tepat Sasaran', desc: 'Asupan kalori harian dalam ±10% dari target.', max: 1, basis: 'pengaturan', metric: s => s.onTarget },
   { id: 'hydration', icon: '💧', title: 'Hydration Hero', desc: 'Minum minimal 2.000 ml air dalam satu hari.', max: 1, metric: s => s.hydrated },
-  { id: 'balanced', icon: '✨', title: 'Disiplin Seimbang', desc: 'Centang semua checklist kebiasaan dalam satu hari.', max: 1, metric: s => s.allDone },
+  { id: 'balanced', icon: '✨', title: 'Disiplin Seimbang', desc: 'Centang semua checklist kebiasaan dalam satu hari.', max: 1, basis: 'pengaturan', metric: s => s.allDone },
   { id: 'photo', icon: '📸', title: 'Struk Berfoto', desc: 'Tempel foto pada struk makananmu.', max: 1, metric: s => s.photoLogged },
-  { id: 'reminder', icon: '⏰', title: 'Patuh Pengingat', desc: 'Tuntaskan semua pengingat aktif dalam satu hari.', max: 1, metric: s => s.remindersCleared },
+  { id: 'reminder', icon: '⏰', title: 'Patuh Pengingat', desc: 'Tuntaskan semua pengingat aktif dalam satu hari.', max: 1, basis: 'pengaturan', metric: s => s.remindersCleared },
 ];
 
-// Hari di masa depan tidak dihitung (mencegah streak/lencana palsu).
+// Tanggal setelah hari ini tidak dihitung
 const hasFood = date => !isFutureKey(date) && !!(state.logs[date] && state.logs[date].foods.length);
 
 function computeStreak() {
@@ -481,18 +488,18 @@ function computeStreak() {
 }
 
 function habitDone(log, habit) {
-  if (habit.type === 'water') return log.water >= WATER_TARGET; // air: hanya dari total ml
-  if (habit.type === 'exercise') return !!(log.exercises && log.exercises.length); // olahraga: ada entri
+  if (habit.type === 'water') return log.water >= WATER_TARGET; // dari total ml
+  if (habit.type === 'exercise') return !!(log.exercises && log.exercises.length); // dari catatan olahraga
   return !!log.done[habit.id];
 }
 
 function achievementStats() {
   const st = computeStreak();
   const hasTarget = !!state.profileSet;
-  const t = hasTarget ? calcTargets(state.profile) : null; // tanpa profil → tidak ada target
+  const t = hasTarget ? calcTargets(state.profile) : null; // tanpa profil tidak ada target
   let proteinHit = 0, onTarget = 0, hydrated = 0, allDone = 0;
   let photoLogged = 0, remindersCleared = 0;
-  // Catatan: hari lampau dinilai dengan target profil SAAT INI (perkiraan, Q12).
+  // Hari lama dinilai dengan target profil sekarang
   for (const k of Object.keys(state.logs)) {
     if (isFutureKey(k)) continue;
     const log = state.logs[k];
@@ -503,19 +510,24 @@ function achievementStats() {
     if (state.habits.length && state.habits.every(hb => habitDone(log, hb))) allDone = 1;
     if (log.foods.some(f => f.photo || f.origin === 'photo')) photoLogged = 1;
     const due = remindersOn(k);
-    if (due.length && due.every(r => reminderDone(log, r.id))) remindersCleared = 1;
+    const doneFn = typeof reminderSatisfied === 'function' ? reminderSatisfied : (l, r) => reminderDone(l, r.id);
+    if (due.length && due.every(r => doneFn(log, r))) remindersCleared = 1;
   }
   return { ...st, proteinHit, onTarget, hydrated, allDone, photoLogged, remindersCleared };
 }
 
-// Lencana hanya sah bila syaratnya benar-benar terpenuhi oleh catatan pengguna.
-// Lencana tanpa dasar (mis. sisa data contoh bertanggal lampau) dihapus.
+// Hapus lencana yang syaratnya tidak terpenuhi
+// Lencana dari profil, kebiasaan, atau pengingat tetap disimpan selama
+// masih ada catatan di tanggal itu, walau pengaturannya sudah diubah.
+const logHasContent = l => l.foods.length > 0 || l.water > 0 || l.exercises.length > 0 || Object.keys(l.done).length > 0 || Object.keys(l.rdone || {}).length > 0;
 function pruneAchievements() {
   const s = achievementStats();
   let removed = 0;
   for (const id of Object.keys(state.achievements)) {
     const a = ACHIEVEMENTS.find(x => x.id === id);
-    if (!a || a.metric(s) < a.max) { delete state.achievements[id]; removed++; }
+    const earned = state.achievements[id];
+    const backed = a && a.basis === 'pengaturan' && !isFutureKey(earned) && Object.keys(state.logs).some(k => k <= earned && logHasContent(state.logs[k]));
+    if (!a || (a.metric(s) < a.max && !backed)) { delete state.achievements[id]; removed++; }
   }
   return removed;
 }
@@ -532,7 +544,7 @@ function evaluateAchievements(silent) {
   if (!silent && fresh.length) {
     const a = fresh[fresh.length - 1];
     showToast('', 'Lencana Baru Terbuka: ', a.title);
-    // Streak 7/14/30 → langsung kirim surat perayaan beserta hadiahnya
+    // Tampilkan surat untuk streak 7, 14, dan 30 hari
     if (fresh.some(x => /^streak(7|14|30)$/.test(x.id)) && typeof openLetter === 'function') setTimeout(openLetter, 700);
   }
   return s;

@@ -1,11 +1,7 @@
-/* Piringku — Ikon SVG & utilitas DOM/angka/tanggal
-   Dimuat sebagai <script> biasa (bukan module) agar bisa dibuka langsung dari file://.
-   Semua file berbagi scope global; urutan muat di index.html penting. */
+/* Ikon SVG dan fungsi bantu */
 'use strict';
 
-/* ------------------------------------------------------------------
-   3. IKON SVG INLINE (konstanta tepercaya, bukan input pengguna)
-   ------------------------------------------------------------------ */
+/* === Ikon SVG === */
 const ICONS = {
   chevronLeft: '<path d="m15 18-6-6 6-6"/>',
   chevronRight: '<path d="m9 18 6-6-6-6"/>',
@@ -42,7 +38,7 @@ const ICONS = {
   book: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
   checkSquare: '<path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
   alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4M12 17h.01"/>',
-  // --- Ikon fitur multimedia (pemindai, pengingat, aktivitas, laporan, keamanan) ---
+  // Ikon foto, pengingat, laporan, dan keamanan
   bell: '<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>',
   camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
   image: '<rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>',
@@ -58,16 +54,15 @@ const ICONS = {
 
 function icon(name, cls) {
   const t = document.createElement('template');
-  t.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICONS[name] || '') + '</svg>';
+  const body = hasKey(ICONS, name) ? ICONS[name] : '';
+  t.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + body + '</svg>';
   const svg = t.content.firstChild;
   svg.setAttribute('class', 'ic ' + (cls || ''));
   return svg;
 }
 
-/* ------------------------------------------------------------------
-   4. UTILITAS: DOM aman (textContent), angka, tanggal
-   ------------------------------------------------------------------ */
-// Semua teks dimasukkan sebagai text node → mencegah XSS.
+/* === Fungsi bantu DOM, angka, dan tanggal === */
+// Teks dimasukkan sebagai text node untuk mencegah XSS
 function h(tag, props) {
   const el = document.createElement(tag);
   if (props) {
@@ -94,7 +89,7 @@ const $ = id => document.getElementById(id);
 const mount = (id, ...nodes) => $(id).replaceChildren(...nodes.flat().filter(Boolean));
 
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
-// Terima format Indonesia: "70,5" → 70.5, "1.000,5" → 1000.5, "1.000" tetap 1 (titik desimal) kecuali ada koma.
+// Baca angka format Indonesia: "70,5" jadi 70.5, "1.000,5" jadi 1000.5
 const num = (v, d) => {
   let n;
   if (typeof v === 'number') n = v;
@@ -115,6 +110,9 @@ const dateKey = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d
 const parseKey = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
 const addDays = (s, n) => { const d = parseKey(s); d.setDate(d.getDate() + n); return dateKey(d); };
 const todayKey = () => dateKey(new Date());
-const isDateKey = s => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
+// Format YYYY-MM-DD dan tanggalnya harus ada di kalender
+const isDateKey = s => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && dateKey(parseKey(s)) === s;
+// Cek kunci milik objek sendiri, bukan bawaan seperti "toString"
+const hasKey = (obj, k) => Object.prototype.hasOwnProperty.call(obj, k);
 const mondayOf = s => { const d = parseKey(s); const dow = (d.getDay() + 6) % 7; return addDays(s, -dow); };
 const shortDate = s => parseKey(s).toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short' });

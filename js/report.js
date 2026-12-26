@@ -1,23 +1,13 @@
-/* Piringku — Laporan kesehatan (konsep Multimedia: Pengolahan + Distribusi)
-   Dimuat sebagai <script> biasa (bukan module) agar bisa dibuka langsung dari file://.
-   Semua file berbagi scope global; urutan muat di index.html penting.
-
-   Semua angka di laporan ini dihitung ulang dari state.logs (catatan asli
-   pengguna) memakai fungsi yang sama dengan dashboard, sehingga tidak ada
-   data contoh, tidak ada angka acak, dan tidak ada selisih antara dashboard
-   dan laporan.
-   ------------------------------------------------------------------ */
+/* Laporan kesehatan, dihitung dari catatan di state.logs */
 'use strict';
 
-/* ------------------------------------------------------------------
-   24. PENGOLAHAN DATA LAPORAN
-   ------------------------------------------------------------------ */
-// Rentang berakhir di endDate (inklusif), panjang `days` hari.
+/* === Data laporan === */
+// Ambil data sejumlah `days` hari sampai endDate
 function reportData(endDate, days) {
   const n = Math.max(1, Math.round(num(days, 7)));
   const end = isDateKey(endDate) ? endDate : todayKey();
   const t = calcTargets(state.profile);
-  // Profil belum diisi → target belum ada: ketepatan kalori tidak dinilai & tidak ditampilkan
+  // Tanpa profil, ketepatan kalori tidak dihitung
   const hasTarget = !!state.profileSet;
 
   const rows = [];
@@ -33,8 +23,8 @@ function reportData(endDate, days) {
     const habitsDone = log && state.habits.length ? state.habits.filter(hb => habitDone(log, hb)).length : 0;
     const habitPct = state.habits.length ? habitsDone / state.habits.length * 100 : 0;
 
-    // Skor harian 0–100 = rata-rata ketepatan kalori, persentase air, dan
-    // persentase checklist. Hari tanpa makanan dinilai dari air & checklist saja.
+    // Skor = rata-rata ketepatan kalori, air, dan checklist.
+    // Hari tanpa makanan hanya dihitung dari air dan checklist.
     const parts = [];
     if (hasTarget && foods.length) parts.push(Math.max(0, 100 - Math.abs(kcal - t.kcal) / (t.kcal || 1) * 100));
     parts.push(clamp(water / WATER_TARGET * 100, 0, 100));
@@ -60,7 +50,7 @@ function reportData(endDate, days) {
     water: sum(rows, 'water'), exMin: sum(rows, 'exMin'), exKcal: sum(rows, 'exKcal'),
     items: rows.reduce((a, r) => a + r.foods.length, 0),
   };
-  // Rata-rata gizi dibagi hari yang ADA makanannya, supaya hari kosong tidak menyeret ke bawah
+  // Rata-rata dihitung dari hari yang ada catatan makannya
   const avg = { kcal: totals.kcal / div, p: totals.p / div, c: totals.c / div, f: totals.f / div, water: totals.water / n };
   const achieved = {
     onTarget: rows.filter(r => r.onTarget).length,
@@ -75,17 +65,14 @@ function reportData(endDate, days) {
   return { rows, totals, avg, achieved, best, worst, target: t, hasTarget, days: n, end, start: rows[0] ? rows[0].date : end, daysWithData: scored.length };
 }
 
-/* ---------- Grafik batang (HTML + CSS, pola yang sama dengan grafik mingguan) ----------
-   Sengaja bukan SVG: teks di dalam SVG ikut melar saat elemennya diregangkan
-   mengikuti lebar layar, sedangkan batang HTML + label HTML tetap proporsional
-   di layar sempit maupun saat dicetak. */
+/* Grafik batang dari HTML dan CSS supaya teks tidak ikut melar */
 // series: [{ label, value, hit, date }], opts: { target, unit, color, title, onPick }
 function barChart(series, opts) {
   opts = opts || {};
   const n = Math.max(1, series.length);
   const target = num(opts.target, 0);
   const maxVal = Math.max(target * 1.12, ...series.map(s => num(s.value, 0)), 1);
-  const dense = n > 14; // periode panjang: nilai per batang disembunyikan
+  const dense = n > 14; // nilai disembunyikan kalau periodenya panjang
 
   const plot = h('div', { class: 'rep-plot' });
   if (target > 0) {
@@ -107,23 +94,21 @@ function barChart(series, opts) {
 
   return h('div', { class: 'rep-chart' + (dense ? ' dense' : ''), role: 'group', 'aria-label': (opts.title || 'Grafik') + ' per hari' },
     plot,
-    // Periode panjang: label hari hanya tiap 5 kolom supaya tidak bertumpuk
+    // Label hari ditampilkan tiap 5 kolom
     h('div', { class: 'rep-xlabels' }, series.map((s, i) => h('div', { class: 'rep-xlabel' },
       h('span', { class: 'rep-xday', text: !dense || i % 5 === 0 ? s.label : '' }),
       !dense && h('span', { class: 'rep-xval mono' + (s.hit ? ' hit' : ''), text: s.value ? fmt(s.value) : '–' })))),
   );
 }
 
-/* ------------------------------------------------------------------
-   25. TAMPILAN LAPORAN
-   ------------------------------------------------------------------ */
+/* === Tampilan laporan === */
 function renderReport() {
   const el = $('reportCard');
   if (!el || !state) return;
   const period = REPORT_PERIODS.find(p => p.id === ui.reportPeriod) || REPORT_PERIODS[0];
   const d = reportData(ui.date, period.days);
 
-  // --- Pemilih periode ---
+  // Pilihan periode
   const seg = h('div', { class: 'seg' }, REPORT_PERIODS.map(p => h('button', {
     type: 'button', class: 'seg-btn' + (p.id === period.id ? ' active' : ''),
     'aria-pressed': p.id === period.id ? 'true' : 'false',
@@ -132,7 +117,7 @@ function renderReport() {
 
   const emptyAll = d.daysWithData === 0;
 
-  // --- Ringkasan angka ---
+  // Ringkasan
   const tile = (label, value, sub, cls) => h('div', { class: 'rep-tile' },
     h('span', { class: 'stat-label', text: label }),
     h('span', { class: 'rep-num mono ' + (cls || ''), text: value }),
@@ -147,7 +132,7 @@ function renderReport() {
     tile('Kalori olahraga', fmt(d.totals.exKcal) + ' kkal', 'terbakar dari latihan', 'c-emerald'),
   );
 
-  // --- Makronutrien ---
+  // Makronutrien
   const macroTable = h('div', { class: 'macro-table' },
     h('div', { class: 'macro-head' }, h('span', { text: 'Makro' }),
       h('div', { class: 'macro-row-vals' },
@@ -165,7 +150,7 @@ function renderReport() {
           h('span', { class: 'w-pct t-400', text: tg == null ? '–' : fmt(tg) + ' g' })))),
   );
 
-  // --- Tiga grafik ---
+  // Grafik
   const chartBlock = (title, iconName, iconCls, svg, note) => h('div', { class: 'rep-chart-box' },
     h('div', { class: 'row-between mb-1' },
       h('h4', { class: 'card-title' }, icon(iconName, 'ic-4 ' + iconCls), h('span', { text: title })),
@@ -184,7 +169,7 @@ function renderReport() {
       'target 30 menit'),
   );
 
-  // --- Pencapaian target ---
+  // Pencapaian target
   const achRow = (label, hit, total, cls) => h('div', { class: 'rep-ach' },
     h('div', { class: 'row-between' },
       h('span', { class: 'fs-11 medium', text: label }),
@@ -198,7 +183,7 @@ function renderReport() {
     achRow('Semua checklist kebiasaan tercentang', d.achieved.allHabits, d.days, 'c-purple'),
   );
 
-  // --- Perbandingan harian + hari terbaik ---
+  // Perbandingan harian
   const dayTable = h('div', { class: 'rep-table-wrap' },
     h('table', { class: 'rep-table' },
       h('thead', null, h('tr', null,
@@ -223,7 +208,7 @@ function renderReport() {
         h('p', { class: 'fs-10 t-500 mt-1', text: 'Skor = rata-rata dari ketepatan kalori terhadap target, persentase air, dan persentase checklist kebiasaan. Hari tanpa catatan makanan dinilai dari air & checklist saja.' })))
     : h('p', { class: 'empty', text: 'Belum ada data pada periode ini.' });
 
-  // --- Riwayat makanan ---
+  // Riwayat makanan
   const foodDays = d.rows.filter(r => r.hasFood);
   const history = h('div', null,
     h('div', { class: 'row-between mb-2' },
@@ -244,7 +229,7 @@ function renderReport() {
         }).filter(Boolean)))))
       : h('p', { class: 'empty', text: 'Belum ada makanan tercatat pada periode ini.' }));
 
-  // --- Kepala cetak (hanya tampil di hasil cetak/PDF) ---
+  // Judul untuk hasil cetak
   const printHead = h('div', { class: 'rep-print-head' },
     h('h1', null, 'Piringku — Laporan Kesehatan'),
     h('p', { text: 'Periode ' + shortDate(d.start) + ' – ' + shortDate(d.end) + ' (' + d.days + ' hari)' }),
@@ -279,13 +264,16 @@ function renderReport() {
   ));
 }
 
-/* ------------------------------------------------------------------
-   26. DISTRIBUSI: CETAK PDF & EKSPOR CSV
-   ------------------------------------------------------------------ */
-// Unduh PDF memakai dialog cetak peramban ("Simpan sebagai PDF"). Cara ini
-// dipilih karena tidak butuh pustaka eksternal (CSP melarang skrip dari luar)
-// dan grafik SVG tetap tajam karena dicetak sebagai vektor.
+/* === Cetak PDF dan ekspor CSV === */
+// PDF dibuat lewat dialog cetak browser
+let reportPrinting = false;
 function printReport() {
+  if (reportPrinting) return;
+  reportPrinting = true;
+  // Bersihkan state cetak struk bila tersisa
+  document.body.classList.remove('printing-receipt');
+  document.querySelectorAll('#printArea').forEach(el => el.remove());
+
   const prevTab = ui.tab;
   ui.tab = 'report';
   document.body.dataset.tab = 'report';
@@ -293,26 +281,29 @@ function printReport() {
   renderReport();
 
   const cleanup = () => {
+    reportPrinting = false;
     document.body.classList.remove('printing-report');
     ui.tab = prevTab;
     render();
   };
-  // afterprint tidak dijamin ada di semua peramban → ada cadangan timer
-  let done = false;
-  const once = () => { if (done) return; done = true; window.removeEventListener('afterprint', once); cleanup(); };
+  // Cadangan kalau browser tidak memicu afterprint
+  let done = false, fallbackTimer = null;
+  const once = () => { if (done) return; done = true; clearTimeout(fallbackTimer); window.removeEventListener('afterprint', once); cleanup(); };
   window.addEventListener('afterprint', once);
   setTimeout(() => {
-    try { window.print(); } catch (_) { showToast('', 'Dialog cetak tidak bisa dibuka di peramban ini.'); }
-    setTimeout(once, 1500);
+    try { window.print(); } catch (_) { showToast('', 'Dialog cetak tidak bisa dibuka di peramban ini.'); once(); return; }
+    fallbackTimer = setTimeout(once, 15000);
   }, 120);
   showToast('', 'Pilih "Simpan sebagai PDF" / "Save as PDF" pada tujuan cetak.');
 }
 
-// CSV memudahkan laporan dibuka di Excel / Google Sheets
+// Ekspor CSV untuk Excel atau Google Sheets
 function exportReportCsv(d) {
   const esc = v => {
-    const s = String(v == null ? '' : v);
-    return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    // Desimal memakai koma sesuai Excel Indonesia
+    let s = typeof v === 'number' ? String(v).replace('.', ',') : String(v == null ? '' : v);
+    if (typeof v !== 'number' && /^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    return /[";\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   };
   const head = ['tanggal', 'kalori', 'protein_g', 'karbo_g', 'lemak_g', 'air_ml', 'menit_olahraga', 'kalori_olahraga', 'skor'];
   const lines = [head.join(';')];
@@ -323,12 +314,12 @@ function exportReportCsv(d) {
   lines.push(['TOTAL', d.totals.kcal, r1(d.totals.p), r1(d.totals.c), r1(d.totals.f), d.totals.water, d.totals.exMin, d.totals.exKcal, ''].map(esc).join(';'));
   lines.push(['RATA2', Math.round(d.avg.kcal), r1(d.avg.p), r1(d.avg.c), r1(d.avg.f), Math.round(d.avg.water), '', '', ''].map(esc).join(';'));
 
-  // BOM supaya Excel membaca UTF-8 dengan benar
+  // BOM supaya Excel membaca UTF-8
   downloadText('piringku-laporan-' + d.start + '_' + d.end + '.csv', '﻿' + lines.join('\r\n'), 'text/csv;charset=utf-8');
   showToast('', 'Laporan CSV diunduh.');
 }
 
-// Unduh teks sebagai berkas tanpa pustaka tambahan
+// Unduh teks sebagai berkas
 function downloadText(filename, text, mime) {
   try {
     const blob = new Blob([text], { type: mime || 'text/plain;charset=utf-8' });

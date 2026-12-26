@@ -1,16 +1,9 @@
-/* Piringku — Toast, konfeti & inisialisasi
-   Dimuat sebagai <script> biasa (bukan module) agar bisa dibuka langsung dari file://.
-   Semua file berbagi scope global; urutan muat di index.html penting. */
+/* Toast, konfeti, dan inisialisasi aplikasi */
 'use strict';
 
-/* ------------------------------------------------------------------
-   13. TOAST & KONFETI (canvas, tanpa pustaka)
-   ------------------------------------------------------------------ */
-// #toastRegion (role=status) selalu ada di DOM; hanya isi #toast yang berganti (Q35).
-// action opsional: { label, run } → tombol mis. "Urungkan".
-// Toast TANPA emoji: parameter emoji dipertahankan agar pemanggil lama tetap
-// jalan, tapi tidak ditampilkan; emoji yang terselip di teks pesan juga dibuang.
-// Ikon/emoji di komponen UI lain (kartu tujuan, checklist, badge) tidak terpengaruh.
+/* === Toast dan konfeti === */
+// action berisi { label, run }, misalnya untuk tombol "Urungkan"
+// Parameter emoji tidak ditampilkan lagi, tapi masih ada karena dipakai pemanggil lama
 let toastTimer = null;
 const TOAST_EMOJI_RE = /[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\u{FE0F}\u{200D}\u{20E3}]/gu;
 const stripEmoji = v => String(v == null ? '' : v).replace(TOAST_EMOJI_RE, '').replace(/\s{2,}/g, ' ').trim();
@@ -18,7 +11,7 @@ function showToast(emoji, text, strong, action) {
   const t = $('toast');
   const btn = action ? h('button', { type: 'button', class: 'toast-action link-amber', onclick: () => { hideToast(); action.run(); }, text: stripEmoji(action.label) }) : null;
   const msg = stripEmoji(text);
-  t.replaceChildren(h('span', { class: 'fs-12' }, msg + (strong ? ' ' : ''), strong ? h('u', { text: stripEmoji(strong) + '!' }) : null), ...(btn ? [btn] : [])); // replaceChildren mencetak null sebagai teks
+  t.replaceChildren(h('span', { class: 'fs-12' }, msg + (strong ? ' ' : ''), strong ? h('u', { text: stripEmoji(strong) + '!' }) : null), ...(btn ? [btn] : [])); // null harus dibuang, kalau tidak akan tampil sebagai teks
   t.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(hideToast, action ? 8000 : 5000);
@@ -56,13 +49,10 @@ function confetti(opts) {
   })();
 }
 
-/* ------------------------------------------------------------------
-   14. INISIALISASI
-   ------------------------------------------------------------------ */
+/* === Inisialisasi === */
 function init() {
   const loaded = load();
-  // Tidak ada data contoh / seed: pengguna baru selalu mulai dari blankState()
-  // (streak 0, pencapaian 0, makanan/air/olahraga kosong, profil kosong).
+  // Pengguna baru mulai dari data kosong
   if (loaded.state) {
     state = loaded.state;
   } else {
@@ -71,10 +61,10 @@ function init() {
   state.theme = applyTheme(state.theme);
   pruneAchievements();
   evaluateAchievements(true);
-  // Simpan hanya bila sudah ada data; state kosong tidak perlu ditulis
+  // Data kosong tidak perlu disimpan
   if (loaded.state) save();
 
-  // Ikon statis di header & navigasi
+  // Ikon header dan navigasi
   $('btnAward').append(icon('trophy', 'ic-4 c-amber'));
   $('btnCatalog').prepend(icon('book', 'ic-4'));
   paintThemeButton();
@@ -87,14 +77,14 @@ function init() {
 
   $('btnReminders').append(icon('bell', 'ic-4 c-sky'));
 
-  // 🔥 dan 🏆 di header membuka pop-up khusus (bukan kartu di dashboard)
+  // Tombol streak dan pencapaian membuka pop-up
   $('btnStreak').addEventListener('click', openStreakModal);
   $('btnAward').addEventListener('click', openTrophiesModal);
   $('btnReminders').addEventListener('click', openRemindersModal);
   $('btnPrevDay').addEventListener('click', () => { ui.date = addDays(ui.date, -1); ui.weekOffset = 0; render(); });
-  // Tidak bisa melewati hari ini (Q15)
+  // Tidak bisa maju melewati hari ini
   $('btnNextDay').addEventListener('click', () => { ui.date = clampToToday(addDays(ui.date, 1)); ui.weekOffset = 0; render(); });
-  // Toggle cepat tema di header: Terang → Gelap → Sistem → Terang
+  // Urutan tema: terang, gelap, sistem
   $('btnTheme').addEventListener('click', () => {
     const order = ['light', 'dark', 'system'];
     setTheme(order[(order.indexOf(state.theme || 'system') + 1) % order.length]);
@@ -110,15 +100,15 @@ function init() {
     if (b.dataset.action === 'streak') { openStreakModal(); return; }
     ui.tab = b.dataset.tab; render(); window.scrollTo({ top: 0 });
   }));
-  // Esc menutup modal, kecuali sudah ditangani elemen lain (mis. dropdown/kolom cari) (Q16)
+  // Esc menutup modal
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || !activeModal) return;
     closeModal();
   });
 
-  // Data diubah di tab lain → tutup modal (hindari menimpa data baru, Q17) lalu muat ulang
+  // Data berubah di tab lain, muat ulang supaya tidak tertimpa
   window.addEventListener('storage', e => {
-    if (e.key === STORAGE_KEY) {
+    if (e.key === STORAGE_KEY || e.key === null) {
       const l = load();
       if (l.state) {
         if (activeModal) { closeModal(); showToast('', 'Data diperbarui dari tab lain.'); }
@@ -126,46 +116,60 @@ function init() {
         pruneAchievements();
         applyTheme(state.theme);
         render();
+      } else if (l.status === 'empty') {
+        // Semua data dihapus di tab lain, jadi tab ini ikut dikosongkan
+        if (activeModal) closeModal();
+        resetMemory();
+        render();
+        showToast('', 'Semua data Piringku dihapus dari tab lain.');
       }
       paintThemeButton();
+    } else if (e.key === PHOTO_STORE_KEY) {
+      photosRefresh(); // ambil foto terbaru dari tab lain
+      render();
     } else if (e.key === THEME_KEY) {
       onThemeChanged();
     }
   });
 
-  // Aplikasi tetap terbuka lewat tengah malam → geser tanggal ke hari baru (Q18)
-  const rollDay = () => {
+  // Ganti tanggal kalau aplikasi masih terbuka lewat tengah malam
+  window.rollDay = () => {
     const today = todayKey();
     if (ui.lastToday !== today) {
       if (ui.date === ui.lastToday) ui.date = today;
       render();
     }
   };
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) rollDay(); });
-  window.addEventListener('focus', rollDay);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      // iOS Safari: hook terakhir sebelum tab dibekukan; sinkronkan juga state UI modal kamera
+      if (typeof modalCleanup === 'function') { try { modalCleanup(); } catch (_) { /* abaikan */ } }
+      stopCamera();
+    } else window.rollDay();
+  });
+  window.addEventListener('focus', window.rollDay);
 
-  // Tema sistem berubah → warna grafik (dibaca dari token CSS) dirender ulang
+  // Gambar ulang grafik kalau tema sistem berubah
   if (window.matchMedia) {
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
     const onMq = () => { if ((state.theme || 'system') === 'system') onThemeChanged(); };
     if (mq.addEventListener) mq.addEventListener('change', onMq); else if (mq.addListener) mq.addListener(onMq);
   }
 
-  // --- Fitur multimedia tambahan ---
-  // Kebersihan data: foto kedaluwarsa & foto tanpa pemilik dibuang saat dibuka
+  // Hapus foto yang kedaluwarsa atau tidak dipakai
   photosPruneExpired();
   photosCollectOrphans();
-  // Mesin pengingat makan & minum mulai berjalan (lihat batasannya di reminders.js)
+  // Jalankan pengingat
   startReminderEngine();
-  // Kamera dilepas saat halaman ditinggalkan
+  // Matikan kamera saat halaman ditutup / masuk bfcache
   window.addEventListener('pagehide', () => stopCamera());
 
   render();
-  // Mode awal: profil masih kosong → langsung ajak mengisi
+  // Profil belum diisi, buka form profil
   if (!state.profileSet && !Object.keys(state.logs).length) setTimeout(openProfileModal, 300);
 }
 
-// Pembantu uji dari konsol peramban
+// Dipakai untuk uji dari konsol
 window.Piringku = {
   saran: meal => suggestFoods(meal || defaultMeal(), 8, ui.date).map(x => ({ nama: x.food.name, porsi: servingText(x.food, x.mode, x.amount), dariRiwayat: x.fromHistory })),
   cari: q => searchFoods(q, undefined, 10).map(f => f.name),
@@ -176,7 +180,7 @@ window.Piringku = {
   struk: meal => receiptData(meal || defaultMeal(), ui.date),
 };
 
-// Setelah tema berganti: render ulang grafik (ring & pie membaca token warna saat render)
+// Grafik perlu digambar ulang karena warnanya mengikuti tema
 const THEME_UI = { light: ['sun', 'Terang'], dark: ['moon', 'Gelap'], system: ['monitor', 'Sistem'] };
 function paintThemeButton() {
   const btn = document.getElementById('btnTheme');
@@ -192,7 +196,7 @@ function paintThemeButton() {
 function onThemeChanged() {
   if (!state) return;
   paintThemeButton();
-  // Sinkronkan switcher di modal profil bila sedang terbuka
+  // Samakan pilihan tema di modal profil
   document.querySelectorAll('.theme-switch button').forEach((b, i) => b.setAttribute('aria-pressed', ['light', 'dark', 'system'][i] === (state.theme || 'system') ? 'true' : 'false'));
   renderBudget();
   renderNutrients();
