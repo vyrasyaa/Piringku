@@ -1,25 +1,33 @@
-# Piringku — Sistem Multimedia Terintegrasi untuk Pemantauan Nutrisi
+# Piringku
 
-Web app pencatat makan tanpa server dan tanpa API luar: pilihan makanan
-otomatis, foto terkompresi, struk berwarna per waktu makan (Sarapan, Makan
-Siang, Makan Malam, Camilan) yang bisa dicetak dengan mode kompresi pilihan,
-pengingat dengan alarm 5 detik, Streak + Pencapaian dengan surat perayaan
-harian dan hadiah 7/14/30 hari, laporan, dan cadangan terenkripsi.
+Aplikasi web untuk mencatat makanan harian dan menghitung kalori serta makro.
+Dibuat untuk tugas Sistem Multimedia (CBK2CAB3) oleh Kelompok 7 dengan HTML,
+CSS, dan JavaScript, tanpa server dan tanpa API luar.
+
+## Fitur
+- Catat makanan dengan foto, saran menu diambil dari riwayat
+- Struk untuk tiap waktu makan, bisa diunduh, dibagikan, atau dicetak
+- Pengingat makan dan minum dengan alarm 5 detik
+- Streak dan pencapaian, dengan surat dan hadiah di hari ke-7, 14, dan 30
+- Laporan kesehatan dalam PDF dan CSV
+- Cadangan data, bisa dienkripsi dengan kata sandi
 
 ## Menjalankan
 ```bash
-python3 -m http.server 8000   # buka http://localhost:8000 (kamera, notifikasi & enkripsi butuh ini)
+python3 -m http.server 8000   # buka http://localhost:8000
 node tests/test_logic.js      # 131 uji logika
 ```
+Kamera, notifikasi, dan enkripsi hanya jalan lewat localhost atau https.
 
-## Empat konsep multimedia
+## Konsep multimedia
 | Konsep | Penerapan | Berkas |
 |---|---|---|
-| Akuisisi & Pengolahan | Kamera (getUserMedia) & galeri; pilihan makanan + saran otomatis dari riwayat; profil; roda jam. BMR/TDEE → target; gizi per porsi; citra struk hitam-putih per piksel; agregasi laporan | `media.js`, `modals.js`, `storage.js`, `receipt.js`, `report.js` |
-| Kompresi | Foto → Canvas resize + WebP/JPEG (3 preset, statistik nyata). Struk → pilih PNG lossless / WebP 90% / WebP 75% / WebP 50% (otomatis JPEG bila peramban tidak bisa membuat WebP, mis. Safari) + 2 resolusi, ukuran berkas nyata tiap mode | `media.js`, `receipt.js` |
-| Distribusi | Struk: unduh, bagikan (Web Share), cetak/PDF. Laporan PDF & CSV. Notifikasi + Service Worker (offline). Cadangan JSON | `receipt.js`, `report.js`, `reminders.js`, `sw.js` |
-| Keamanan | CSP `connect-src 'self'` (tanpa lalu lintas keluar), validasi semua masukan, anti-XSS, EXIF/GPS terbuang saat foto digambar ulang, cadangan terenkripsi AES-GCM 256 + PBKDF2, izin eksplisit, hapus data | `security.js`, `storage.js`, `index.html` |
+| Akuisisi & Pengolahan | Foto dari kamera atau galeri, pilihan makanan, dan data profil. Data diolah menjadi target kalori (BMR/TDEE), gizi per porsi, gambar struk, dan laporan | `media.js`, `modals.js`, `storage.js`, `receipt.js`, `report.js` |
+| Kompresi | Foto diperkecil dengan Canvas ke WebP atau JPEG (3 pilihan mutu). Struk bisa disimpan sebagai PNG, WebP 90%, WebP 75%, atau WebP 50% dalam 2 resolusi. Browser yang tidak bisa membuat WebP, misalnya Safari, memakai JPEG | `media.js`, `receipt.js` |
+| Distribusi | Struk diunduh, dibagikan (Web Share), atau dicetak. Laporan PDF dan CSV, notifikasi, mode offline, dan cadangan JSON | `receipt.js`, `report.js`, `reminders.js`, `sw.js` |
+| Keamanan | CSP `connect-src 'self'`, validasi input, pencegahan XSS, penghapusan EXIF/GPS dari foto, cadangan terenkripsi AES-GCM 256 + PBKDF2, izin kamera dan notifikasi, serta hapus data | `security.js`, `storage.js`, `index.html` |
 
-## Batas yang diakui
-Nilai gizi adalah estimasi; notifikasi hanya berbunyi selama halaman terbuka;
-localStorage tidak terenkripsi (enkripsi berlaku pada berkas cadangan).
+## Keterbatasan
+- Nilai gizi masih perkiraan.
+- Pengingat hanya berbunyi selama halaman terbuka.
+- Data di localStorage tidak dienkripsi, hanya berkas cadangannya yang bisa dienkripsi.
