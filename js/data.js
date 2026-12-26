@@ -1,23 +1,14 @@
-/* =====================================================================
-   Piringku — Pelacak kalori & makro harian, tiap makanan jadi struk.
-   Kelompok 7 · Sistem Multimedia (CBK2CAB3)
-   HTML + CSS + JavaScript murni, tanpa framework, pustaka, atau API luar.
-   Semua proses & penyimpanan terjadi di browser (localStorage).
-   ===================================================================== */
-/* Piringku — Konstanta & database nutrisi lokal (D1)
-   Dimuat sebagai <script> biasa (bukan module) agar bisa dibuka langsung dari file://.
-   Semua file berbagi scope global; urutan muat di index.html penting. */
+/* Piringku - pencatat kalori dan makro harian
+   Kelompok 7, Sistem Multimedia (CBK2CAB3) */
+/* Konstanta dan database makanan. Berkas ini harus dimuat sebelum berkas js lain. */
 'use strict';
 
-/* ------------------------------------------------------------------
-   1. KONSTANTA
-   ------------------------------------------------------------------ */
-// Kunci v2: build sebelumnya pernah mengisi data contoh (streak, lencana, profil
-// 43 kg / 156 cm) ke 'piringku:v1'. Kunci baru = mulai benar-benar kosong.
-const STORAGE_KEY = 'piringku:v3'; // v3: semua pengunjung mulai kosong (data lama v2 dibuang)
+/* === Konstanta === */
+// kunci v1 berisi data contoh dari versi awal, jadi tidak dipakai lagi
+const STORAGE_KEY = 'piringku:v3'; // v3: data v2 tidak dibawa
 const LEGACY_KEYS = ['piringku:v1', 'piringku:v1:backup', 'piringku:photos:v1', 'piringku:v2', 'piringku:v2:backup', 'piringku:photos:v2'];
-const MAX_NAME = 40;       // batas nama makanan kustom / kebiasaan
-const FACTOR_MIN = 0.1;    // batas faktor jumlah
+const MAX_NAME = 40;       // panjang maksimal nama makanan dan kebiasaan
+const FACTOR_MIN = 0.1;    // batas jumlah porsi
 const FACTOR_MAX = 50;
 
 const MEALS = [
@@ -36,7 +27,7 @@ const ACTIVITY = {
   active: { factor: 1.725, label: 'Aktif (olahraga berat 6–7 hari/minggu)' },
 };
 
-// Penyesuaian tujuan (Tabel 4 proposal) + rasio protein g/kg BB
+// Selisih kalori tiap tujuan dan protein per kg berat badan (Tabel 4 proposal)
 const GOALS = {
   cut: { label: 'Cutting', icon: '✂️', delta: -500, proteinPerKg: 2.2, desc: 'Defisit 500 kkal untuk menurunkan lemak tubuh sambil menjaga massa otot.' },
   cut_light: { label: 'Cutting ringan', icon: '🥗', delta: -250, proteinPerKg: 2.0, desc: 'Defisit kecil 250 kkal, penurunan lebih pelan dan mudah dijaga.' },
@@ -45,10 +36,9 @@ const GOALS = {
   bulk: { label: 'Bulking', icon: '💪', delta: 500, proteinPerKg: 2.0, desc: 'Surplus 500 kkal untuk membangun massa otot lebih cepat.' },
 };
 
-// DEFAULT_PROFILE hanya cadangan internal agar rumus tidak error (mis. data lama
-// yang tidak lengkap). TIDAK pernah ditampilkan sebagai isian awal.
+// Cadangan untuk rumus kalau data profil tidak lengkap, tidak ditampilkan di form
 const DEFAULT_PROFILE = { gender: 'female', age: 20, weight: 55, height: 160, activity: 'moderate', goal: 'maintenance' };
-// Profil saat aplikasi pertama dibuka: semua isian kosong sampai diisi pengguna.
+// Profil awal masih kosong
 const EMPTY_PROFILE = { gender: '', age: null, weight: null, height: null, activity: '', goal: '' };
 
 const DEFAULT_HABITS = [
@@ -59,10 +49,10 @@ const DEFAULT_HABITS = [
   { id: 'h-sugar', label: 'Batasi Makanan Manis / Gula Berlebih', type: 'habit' },
 ];
 const WATER_TARGET = 2000;
-const WATER_GLASS = 250;   // satu gelas, dipakai pengingat minum
+const WATER_GLASS = 250;   // ml per gelas
 
-/* ---------- Pengingat makan & minum (fitur 2) ---------- */
-// days: 1 = Senin … 7 = Minggu (ISO). type menentukan ke mana "sudah dilakukan" dicatat.
+/* Pengingat makan dan minum */
+// days: 1 = Senin sampai 7 = Minggu
 const REMINDER_TYPES = {
   meal: { label: 'Waktu makan', icon: 'sparkles', cls: 'c-amber' },
   water: { label: 'Minum air', icon: 'droplets', cls: 'c-sky' },
@@ -70,8 +60,7 @@ const REMINDER_TYPES = {
 const DAY_LABELS = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
 const ALL_DAYS = [1, 2, 3, 4, 5, 6, 7];
 
-// Pengingat makan bawaan: Sarapan, Makan Siang, Makan Malam masing-masing SATU kali
-// (+ pengingat minum air). Tidak ada entri "Sarapan" kedua.
+// Pengingat bawaan: tiga waktu makan dan minum air
 const DEFAULT_REMINDERS = [
   { id: 'r-sarapan', type: 'meal', meal: 'sarapan', label: 'Sarapan', time: '07:00', days: ALL_DAYS.slice(), enabled: true },
   { id: 'r-siang', type: 'meal', meal: 'siang', label: 'Makan Siang', time: '12:00', days: ALL_DAYS.slice(), enabled: true },
@@ -82,26 +71,23 @@ const DEFAULT_REMINDERS = [
 ];
 const MAX_REMINDERS = 20;
 
-/* ---------- Pengaturan foto & notifikasi ---------- */
-// Kompresi: sisi terpanjang (px) + mutu 0–1. Nilai bawaan dipilih supaya foto
-// makanan masih jelas dikenali tapi muat di localStorage (lihat js/media.js).
+/* Pengaturan foto dan notifikasi */
+// Pilihan kompresi: sisi terpanjang (px) dan mutu (0-1)
 const PHOTO_PRESETS = {
   hemat: { label: 'Hemat ruang', maxEdge: 480, quality: 0.6 },
   seimbang: { label: 'Seimbang (disarankan)', maxEdge: 720, quality: 0.72 },
   jelas: { label: 'Utamakan kejelasan', maxEdge: 1024, quality: 0.82 },
 };
 const PHOTO_STORE_KEY = 'piringku:photos:v3';
-const PHOTO_STORE_BUDGET = 3_000_000; // ± 3 MB untuk seluruh foto (localStorage ± 5 MB)
-const PHOTO_MAX_INPUT = 25 * 1024 * 1024; // tolak berkas di atas 25 MB sebelum dibaca
+const PHOTO_STORE_BUDGET = 3_500_000; // budget UTF-16 bytes di localStorage (batas peramban ~5 MB)
+const PHOTO_MAX_INPUT = 25 * 1024 * 1024; // ukuran berkas maksimal 25 MB
 
 const DEFAULT_SETTINGS = {
   photos: { enabled: true, preset: 'seimbang', keepDays: 30 },
   notify: { enabled: true, sound: true },
 };
 
-/* ---------- Pilihan otomatis saat mencatat ----------
-   Dipakai bila riwayat masih sedikit. Setelah ada catatan, urutan saran
-   diambil dari kebiasaan makan pengguna sendiri (lihat suggestFoods). */
+/* Menu saran awal, dipakai kalau riwayat makan masih sedikit */
 const MEAL_STARTERS = {
   sarapan: ['nasi_uduk', 'bubur_ayam', 'telur_ceplok', 'roti_tawar', 'oatmeal', 'kopi_susu_gula_aren', 'teh_manis', 'pisang_ambon'],
   siang: ['nasi_putih', 'ayam_goreng_paha', 'tempe_goreng', 'tahu_goreng', 'sayur_sop', 'mie_ayam', 'gado_gado', 'es_jeruk'],
@@ -109,21 +95,17 @@ const MEAL_STARTERS = {
   camilan: ['gorengan_bakwan', 'pisang_goreng', 'martabak_manis', 'apel', 'kopi_susu_gula_aren', 'bubble_tea_boba', 'klepon', 'jeruk_manis'],
 };
 
-/* ---------- Laporan kesehatan ---------- */
+/* Pilihan periode laporan */
 const REPORT_PERIODS = [
   { id: '7', days: 7, label: '7 hari' },
   { id: '14', days: 14, label: '14 hari' },
   { id: '30', days: 30, label: '30 hari' },
 ];
 
-/* ------------------------------------------------------------------
-   2. DATABASE NUTRISI LOKAL (D1)
-   PERHATIAN: semua nilai gizi di bawah adalah PERKIRAAN (src 'est'),
-   belum diverifikasi ke TKPI (Kemenkes RI, 2017) / panganku.org.
-   Hidangan campuran bisa meleset ±20–30%.
+/* === Database makanan ===
+   Nilai gizi masih perkiraan, belum dicek ke TKPI (Kemenkes RI, 2017).
    Format: [id, nama, satuan, gram/porsi, kkal, protein, karbo, lemak,
-            kata kunci (huruf kecil), gula tambahan (g), kategori]
-   ------------------------------------------------------------------ */
+            kata kunci, gula tambahan (g), kategori] */
 const FOOD_CATEGORIES = [
   { id: 'karbo', label: 'Nasi & karbohidrat' },
   { id: 'hewani', label: 'Lauk hewani' },
@@ -136,7 +118,7 @@ const FOOD_CATEGORIES = [
 ];
 
 const FOOD_DB_RAW = [
-  // Nasi & karbohidrat
+  // Nasi dan karbohidrat
   ['nasi_putih', 'Nasi putih', 'piring', 150, 263, 4.5, 59.6, 0.5, ['nasi', 'nasi putih', 'nasi pth', 'sego', 'nasi beras'], 0, 'karbo'],
   ['nasi_putih_centong', 'Nasi putih (centong)', 'centong', 100, 175, 3, 39.7, 0.3, ['centong nasi', 'sendok nasi'], 0, 'karbo'],
   ['nasi_merah', 'Nasi merah', 'piring', 150, 224, 4.4, 48, 1.2, ['nasi merah', 'beras merah'], 0, 'karbo'],
@@ -219,7 +201,7 @@ const FOOD_DB_RAW = [
   ['kacang_hijau_rebus', 'Kacang hijau rebus', 'sdm', 25, 30, 2, 5.5, 0.1, ['kacang hijau rebus'], 0, 'nabati'],
   ['edamame_rebus', 'Edamame rebus', 'mangkok', 100, 121, 11, 9, 5, ['edamame', 'kedelai muda'], 0, 'nabati'],
   ['sambal_goreng_tempe_kering', 'Sambal goreng tempe kering', 'sdm', 25, 110, 4, 10, 6, ['sambal goreng tempe', 'kering kentang tempe'], 6, 'nabati'],
-  // Sayur & kuah
+  // Sayur dan kuah
   ['sayur_bayam_bening', 'Sayur bayam bening', 'mangkok', 150, 40, 2.5, 6, 0.5, ['sayur bening', 'bayam bening', 'sayur bayam'], 0, 'sayur'],
   ['sayur_sop', 'Sayur sop', 'mangkok', 200, 80, 3, 12, 2, ['sayur sop', 'sop sayur', 'sup sayur'], 0, 'sayur'],
   ['sayur_asem', 'Sayur asem', 'mangkok', 200, 80, 2.5, 14, 1.5, ['sayur asem', 'sayur asam'], 3, 'sayur'],
@@ -410,13 +392,12 @@ const FOOD_DB_RAW = [
   ['rujak_buah_bumbu', 'Rujak buah + bumbu', 'porsi', 200, 200, 2, 40, 4, ['rujak', 'rujak buah'], 15, 'camilan'],
   ['asinan_bogor', 'Asinan Bogor', 'porsi', 200, 150, 3, 28, 3, ['asinan', 'asinan bogor'], 15, 'camilan'],
 ];
-// FOOD_DB dibentuk di nutrition.js (butuh normKey).
+// FOOD_DB dibuat di nutrition.js
 
-/* ------------------------------------------------------------------
-   3. DATABASE OLAHRAGA (MET, 2024 Adult Compendium of Physical Activities)
-   kkal (perkiraan) = MET × berat (kg) × menit ÷ 60.
-   Zumba & SKJ memakai kode proksi; kode tenis 15675 perlu dicek ulang.
-   ------------------------------------------------------------------ */
+/* === Database olahraga ===
+   MET dari 2024 Adult Compendium of Physical Activities.
+   kkal = MET x berat (kg) x menit / 60
+   Zumba dan SKJ memakai kode yang mirip, kode tenis 15675 perlu dicek lagi. */
 const EXERCISE_DB = [
   { id: 'lari_santai', name: 'Lari santai (~8 km/j)', met: 8.5, code: '12030', aliases: ['jogging', 'joging', 'lari pelan'] },
   { id: 'lari_sedang', name: 'Lari sedang (~10 km/j)', met: 9.3, code: '12050', aliases: ['lari', 'running'] },
@@ -468,5 +449,5 @@ const EXERCISE_DB = [
   { id: 'bouldering', name: 'Bouldering / panjat ringan', met: 5.8, code: '15537', aliases: [] },
   { id: 'menari', name: 'Menari (tari tradisional)', met: 4.5, code: '03025', aliases: ['tari', 'dansa'] },
   { id: 'menari_kontemporer', name: 'Menari kontemporer / umum', met: 3.8, code: '03070', aliases: ['dance'] },
-  { id: 'lainnya', name: 'Olahraga lain', met: 5.0, code: '', aliases: [] }, // untuk data lama hasil migrasi
+  { id: 'lainnya', name: 'Olahraga lain', met: 5.0, code: '', aliases: [] }, // untuk data dari versi lama
 ];

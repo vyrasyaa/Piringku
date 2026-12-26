@@ -1,26 +1,13 @@
-/* Piringku — Pengingat makan & minum (konsep Multimedia: Distribusi)
-   Dimuat sebagai <script> biasa (bukan module) agar bisa dibuka langsung dari file://.
-   Semua file berbagi scope global; urutan muat di index.html penting.
-
-   BATAS NYATA NOTIFIKASI PERAMBAN (ditampilkan juga ke pengguna di UI):
-   Website tanpa server push TIDAK bisa membunyikan pengingat saat seluruh
-   tab Piringku sudah ditutup. Penjadwalan di halaman web berjalan selama
-   halaman masih hidup (boleh di latar belakang / tab lain). Karena itu:
-   - Selama Piringku terbuka  → notifikasi sistem + bunyi (bila diizinkan).
-   - Saat Piringku dibuka lagi → pengingat yang terlewat dirangkum jadi satu
-     banner "tertunda", bukan notifikasi beruntun.
-   - Notifikasi latar belakang penuh butuh Push API + server, dan Service
-     Worker hanya jalan di https atau localhost (tidak di file://).
-   ------------------------------------------------------------------ */
+/* Pengingat makan dan minum.
+   Pengingat hanya jalan selama halaman terbuka karena tidak ada server push.
+   Pengingat yang terlewat ditampilkan di banner saat halaman dibuka lagi. */
 'use strict';
 
-/* ------------------------------------------------------------------
-   19. MESIN PENGINGAT
-   ------------------------------------------------------------------ */
-const REMINDER_TICK_MS = 20000;   // periksa tiap 20 detik
-const REMINDER_GRACE_MIN = 90;    // masih dianggap "tertunda" sampai 90 menit
+/* === Pengingat === */
+const REMINDER_TICK_MS = 20000;   // dicek tiap 20 detik
+const REMINDER_GRACE_MIN = 90;    // batas pengingat dianggap terlewat
 let reminderTimer = null;
-const firedToday = new Set();     // kunci: tanggal|idPengingat dan tanggal|label|jam (hanya di memori)
+const firedToday = new Set();     // pengingat yang sudah berbunyi hari ini
 let reminderEngineStarted = false;
 
 const hhmmToMin = t => {
@@ -30,44 +17,39 @@ const hhmmToMin = t => {
 const minToHhmm = m => pad(Math.floor(clamp(m, 0, 1439) / 60)) + ':' + pad(Math.round(clamp(m, 0, 1439)) % 60);
 const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
 
-/* ---------- Sudah dilakukan? Ditautkan ke catatan asli, bukan cuma centang ---------- */
-// Pengingat makan dianggap tuntas kalau waktu makan itu sudah ada isinya;
-// jadi mencatat makan lewat jalur biasa otomatis mematikan pengingatnya.
+/* Pengingat makan selesai kalau waktu makan itu sudah ada catatannya */
 function reminderSatisfied(log, r) {
   if (reminderDone(log, r.id)) return true;
   if (r.type === 'meal') return (log.foods || []).some(f => f.meal === r.meal);
-  return false; // minum: dihitung dari tanda selesai, karena total air bersifat harian
+  return false; // minum selesai kalau sudah ditandai
 }
 
-// Pengingat hari ini beserta statusnya, urut menurut jam
+// Pengingat hari ini, urut dari jam paling awal
 function remindersToday(date) {
   const d = date || todayKey();
   const log = getLog(d);
-  // remindersOn sudah dideduplikasi (id + label/jam) → tidak ada "Sarapan" ganda
+  // remindersOn sudah membuang pengingat ganda
   return remindersOn(d)
     .map(r => ({ r, min: hhmmToMin(r.time), done: reminderSatisfied(log, r) }))
     .sort((a, b) => a.min - b.min);
 }
 
-// Pengingat berikutnya yang belum tuntas hari ini
+// Pengingat berikutnya yang belum selesai
 function nextReminder() {
   const n = nowMin();
-  return remindersToday().find(x => !x.done && x.min >= n) || null;
+  return remindersToday().find(x => !x.done && x.min > n) || null;
 }
-// Pengingat yang jamnya sudah lewat tapi belum tuntas
+// Pengingat yang terlewat (termasuk menit tepat jatuh tempo) dan belum selesai
 function overdueReminders() {
   const n = nowMin();
-  return remindersToday().filter(x => !x.done && x.min < n && n - x.min <= REMINDER_GRACE_MIN);
+  return remindersToday().filter(x => !x.done && !isSnoozed(x.r) && x.min <= n && n - dueMin(x) <= REMINDER_GRACE_MIN);
 }
 
-/* ---------- Bunyi: nada pendek lewat Web Audio (tanpa berkas audio) ---------- */
-// Dipakai agar tidak perlu memuat MP3 (CSP melarang sumber luar) dan tetap
-// berfungsi offline. Berbunyi hanya jika peramban mengizinkan audio.
+/* Bunyi alarm dari Web Audio, jadi tidak perlu berkas audio */
 let audioCtx = null;
 let alarmNodes = [];
 const ALARM_SECONDS = 5;
-// Alarm 5 detik: pola dua nada berulang tiap 0,5 detik. Bisa dihentikan
-// lebih cepat lewat stopAlarm() (mis. saat menekan "Sudah" / "Tunda").
+// Alarm dua nada selama 5 detik, bisa dihentikan lewat stopAlarm()
 function beep(seconds) {
   if (!state.settings.notify.sound) return;
   const dur = num(seconds, ALARM_SECONDS);
@@ -94,27 +76,27 @@ function beep(seconds) {
         alarmNodes.push(osc);
       });
     }
-  } catch (_) { /* bunyi gagal bukan alasan pengingat batal */ }
+  } catch (_) { /* tetap lanjut walau tanpa bunyi */ }
 }
 function stopAlarm() {
   alarmNodes.forEach(o => { try { o.stop(); } catch (_) { /* sudah berhenti */ } });
   alarmNodes = [];
 }
 
-/* ---------- Notifikasi sistem ---------- */
+/* Notifikasi sistem */
 const notifySupported = () => typeof Notification !== 'undefined';
 const notifyPermission = () => (notifySupported() ? Notification.permission : 'unsupported');
 const notifyOn = () => state.settings.notify.enabled !== false;
 const notifyUsable = () => notifySupported() && Notification.permission === 'granted' && notifyOn();
 
-// Harus dipicu dari ketukan pengguna (aturan peramban)
+// Harus dipanggil dari klik pengguna
 async function requestNotifyPermission() {
   if (!notifySupported()) return 'unsupported';
   if (!isSecureCtx()) return 'insecure';
   let perm = Notification.permission;
   if (perm === 'default') {
     try {
-      // Safari lama memakai callback, bukan Promise
+      // Safari lama memakai callback
       perm = await new Promise(res => {
         const p = Notification.requestPermission(res);
         if (p && typeof p.then === 'function') p.then(res, () => res(Notification.permission));
@@ -124,10 +106,8 @@ async function requestNotifyPermission() {
   return perm || Notification.permission;
 }
 
-// Saklar utama notifikasi pengingat — berfungsi di SEMUA perangkat.
-// Nyala: pakai notifikasi sistem bila peramban mendukung & diizinkan;
-// kalau tidak (mis. Safari iPhone/iPad), tetap aktif sebagai banner + bunyi di dalam Piringku.
-// Mati: pengingat tidak memunculkan notifikasi/banner/bunyi.
+// Saklar notifikasi. Kalau browser tidak mendukung atau tidak diizinkan,
+// pengingat tetap muncul sebagai banner dan bunyi.
 async function setNotifyEnabled(on) {
   state.settings.notify.enabled = !!on;
   userChanged = true;
@@ -138,25 +118,34 @@ async function setNotifyEnabled(on) {
   else showToast('', 'Notifikasi pengingat diaktifkan. Muncul sebagai banner & bunyi selama Piringku terbuka.');
 }
 
-// Service Worker dipakai supaya notifikasi tetap tampil rapi di Android dan
-// bisa diketuk. Hanya tersedia di https / localhost.
+// Service worker dibutuhkan untuk notifikasi di Android
 function registerReminderSW() {
   if (!('serviceWorker' in navigator) || !isSecureCtx()) return;
-  navigator.serviceWorker.register('sw.js').catch(() => { /* bukan masalah fatal */ });
+  navigator.serviceWorker.register('sw.js').catch(() => { /* aplikasi tetap jalan tanpa service worker */ });
 }
 
 function showReminderNotification(r) {
   const body = reminderMessage(r);
   if (notifyUsable()) {
+    const showFallback = () => {
+      try { new Notification('Piringku · ' + r.label, { body, tag: 'piringku-' + r.id, icon: 'icons/icon-192.png' }); } catch (_) { /* abaikan */ }
+    };
     try {
-      if (navigator.serviceWorker && navigator.serviceWorker.ready) {
-        navigator.serviceWorker.ready.then(reg => {
-          reg.showNotification('Piringku · ' + r.label, { body, tag: 'piringku-' + r.id, icon: 'favicon.svg', badge: 'favicon.svg' });
-        }).catch(() => { new Notification('Piringku · ' + r.label, { body, tag: 'piringku-' + r.id, icon: 'favicon.svg' }); });
+      if (navigator.serviceWorker && typeof navigator.serviceWorker.getRegistration === 'function') {
+        navigator.serviceWorker.getRegistration().then(reg => {
+          if (reg && typeof reg.showNotification === 'function') {
+            return reg.showNotification('Piringku · ' + r.label, {
+              body, tag: 'piringku-' + r.id,
+              icon: 'icons/icon-192.png',
+              badge: 'icons/badge-96.png',
+            });
+          }
+          showFallback();
+        }).catch(showFallback);
       } else {
-        new Notification('Piringku · ' + r.label, { body, tag: 'piringku-' + r.id, icon: 'favicon.svg' });
+        showFallback();
       }
-    } catch (_) { /* jatuh ke banner dalam halaman */ }
+    } catch (_) { /* pakai banner saja */ }
   }
   beep();
 }
@@ -166,9 +155,8 @@ function reminderMessage(r) {
   return 'Waktunya ' + r.label.toLowerCase() + '. Jangan lupa dicatat di Piringku.';
 }
 
-/* ---------- Tindakan "sudah dilakukan" ---------- */
-// Di sini integrasi antarfitur terjadi: pengingat minum menambah konsumsi air,
-// pengingat makan membuka modal catat makanan pada waktu makan yang tepat.
+/* Tombol "Sudah" */
+// Pengingat minum menambah air, pengingat makan membuka form catat
 function completeReminder(r) {
   stopAlarm();
   const date = todayKey();
@@ -176,32 +164,59 @@ function completeReminder(r) {
   if (r.type === 'water') {
     const ml = r.ml || WATER_GLASS;
     mutateLog(date, l => {
-      l.water = clamp((l.water || 0) + ml, 0, 6000);
+      const before = l.water || 0;
+      l.water = clamp(before + ml, 0, 6000);
       delete l.waterPrev;
       if (!isPlainObj(l.rdone)) l.rdone = {};
       l.rdone[r.id] = true;
+      if (!isPlainObj(l.rml)) l.rml = {};
+      l.rml[r.id] = l.water - before; // dipakai saat tanda dibatalkan
     });
     showToast('', 'Tercatat ' + fmt(ml) + ' ml air. Total hari ini ' + fmt(getLog(date).water) + ' ml.');
     return;
   }
-  // Makan: tandai lalu langsung buka pencatatan untuk waktu makan itu
+  // Pengingat makan
   setReminderDone(date, r.id, true);
   openFoodModal(r.meal || 'sarapan');
 }
 
-const snoozedUntil = {}; // id → menit-dalam-hari; hanya berlaku selama halaman terbuka
+// Waktu akhir tunda (ms) per id pengingat
+const snoozedUntil = {};
+const isSnoozed = r => !!snoozedUntil[r.id] && Date.now() < snoozedUntil[r.id];
+// Kalau ditunda, batas 90 menit dihitung dari akhir tundaan
+function dueMin(x) {
+  const t = snoozedUntil[x.r.id];
+  if (!t) return x.min;
+  const d = new Date(t), start = new Date();
+  start.setHours(0, 0, 0, 0);
+  return t < start.getTime() ? x.min : Math.max(x.min, d.getHours() * 60 + d.getMinutes());
+}
 
 function snoozeReminder(r, minutes) {
   stopAlarm();
   firedKeys(r).forEach(k => firedToday.delete(k));
-  snoozedUntil[r.id] = nowMin() + Math.max(1, Math.round(num(minutes, 10)));
+  const until = Date.now() + Math.max(1, Math.round(num(minutes, 10))) * 60000;
+  snoozedUntil[r.id] = until;
   showToast('', r.label + ' ditunda ' + minutes + ' menit.');
   renderReminderStrip();
 }
 
-/* ---------- Tick & banner ---------- */
-// Dua kunci: per id dan per (label, jam). Jadi dua entri berbeda id tapi
-// sama-sama "Sarapan 07:00" tetap hanya berbunyi/tampil sekali.
+function pruneFiredToday() {
+  const today = todayKey();
+  const prefix = today + '|';
+  for (const k of firedToday) {
+    if (!k.startsWith(prefix)) firedToday.delete(k);
+  }
+}
+
+function resetReminderState() {
+  stopAlarm();
+  firedToday.clear();
+  for (const k of Object.keys(snoozedUntil)) delete snoozedUntil[k];
+}
+
+/* Pengecekan berkala dan banner */
+// Dicek dari id dan dari label + jam supaya tidak berbunyi dua kali
 const firedKeys = r => [todayKey() + '|' + r.id, todayKey() + '|' + reminderKey(r)];
 function fireReminder(x) {
   const keys = firedKeys(x.r);
@@ -218,11 +233,14 @@ function fireReminder(x) {
 
 function remindersTick() {
   if (!state) return;
+  if (typeof rollDay === 'function') rollDay();
+  pruneFiredToday();
   const n = nowMin();
   for (const x of remindersToday()) {
     if (x.done) continue;
-    if (snoozedUntil[x.r.id] && n < snoozedUntil[x.r.id]) continue;
-    if (x.min <= n && n - x.min <= REMINDER_GRACE_MIN) fireReminder(x);
+    if (snoozedUntil[x.r.id] && Date.now() < snoozedUntil[x.r.id]) continue;
+    if (snoozedUntil[x.r.id] && Date.now() >= snoozedUntil[x.r.id]) delete snoozedUntil[x.r.id];
+    if (x.min <= n && n - dueMin(x) <= REMINDER_GRACE_MIN) fireReminder(x);
   }
   renderReminderStrip();
 }
@@ -231,8 +249,7 @@ function startReminderEngine() {
   if (reminderEngineStarted) return;
   reminderEngineStarted = true;
   registerReminderSW();
-  // Pengingat yang sudah lewat saat halaman baru dibuka tidak dibunyikan
-  // beruntun; cukup ditandai sudah "pernah lewat" lalu dirangkum di banner.
+  // Yang sudah lewat saat halaman dibuka tidak dibunyikan, cukup di banner
   for (const x of overdueReminders()) firedKeys(x.r).forEach(k => firedToday.add(k));
   remindersTick();
   clearInterval(reminderTimer);
@@ -240,19 +257,18 @@ function startReminderEngine() {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) remindersTick(); });
 }
 
-/* ------------------------------------------------------------------
-   20. TAMPILAN: strip pengingat di dashboard
-   ------------------------------------------------------------------ */
+/* === Banner pengingat di beranda === */
 function renderReminderStrip() {
   const el = $('reminderStrip');
   if (!el || !state) return;
-  // Strip hanya relevan untuk hari ini
+  // Hanya untuk hari ini
   if (ui.date !== todayKey()) { el.replaceChildren(); el.hidden = true; return; }
 
   const due = overdueReminders();
   const next = nextReminder();
   const list = remindersToday();
   const doneCount = list.filter(x => x.done).length;
+  const snoozed = list.find(x => !x.done && isSnoozed(x.r));
 
   if (!list.length) {
     el.hidden = false;
@@ -269,7 +285,7 @@ function renderReminderStrip() {
 
   if (due.length) {
     const x = due[0];
-    el.replaceChildren(h('div', { class: 'rem-strip due' },
+    el.replaceChildren(h('div', { class: 'rem-strip due', role: 'alert' },
       h('div', { class: 'rem-strip-main' },
         h('span', { class: 'rem-dot', 'aria-hidden': 'true' }),
         h('div', { class: 'min-w-0' },
@@ -287,9 +303,11 @@ function renderReminderStrip() {
     h('div', { class: 'rem-strip-main' },
       icon('bell', 'ic-4 c-sky shrink-0'),
       h('div', { class: 'min-w-0' },
-        // Jam ditaruh di depan supaya tidak ikut terpotong di layar sempit
+        // Jam di depan supaya tidak terpotong di layar kecil
         next
           ? h('span', { class: 'fs-12 block truncate' }, h('span', { class: 'mono c-sky b', text: next.r.time }), ' · ', h('b', { text: next.r.label }))
+          : snoozed
+            ? h('span', { class: 'fs-12 block truncate' }, h('b', { text: snoozed.r.label }), ' ditunda sampai ' + new Date(snoozedUntil[snoozed.r.id]).toTimeString().slice(0, 5))
           : h('span', { class: 'fs-12 b c-emerald block', text: 'Semua pengingat hari ini sudah tuntas 🎉' }),
         h('span', { class: 'fs-11 t-400 block truncate', text: notifyUsable() ? 'Notifikasi aktif selama Piringku terbuka.' : notifyOn() ? 'Tampil sebagai banner di dalam halaman.' : 'Notifikasi pengingat dimatikan.' }))),
     h('div', { class: 'row gap-1 shrink-0' },
@@ -298,22 +316,23 @@ function renderReminderStrip() {
       h('button', { type: 'button', class: 'icon-btn-sm', 'aria-label': 'Atur pengingat', onclick: openRemindersModal }, icon('settings', 'ic-4')))));
 }
 
-/* ------------------------------------------------------------------
-   20b. PEMILIH JAM GESER (roda jam & menit, tanpa mengetik)
-   Dua kolom yang bisa digeser (scroll-snap). Bisa juga pakai tombol panah
-   keyboard atau mengetuk angka. Menit melompat per 5.
-   ------------------------------------------------------------------ */
+/* === Pemilih jam ===
+   Dua kolom yang bisa digeser, diklik, atau pakai tombol panah. */
 const WHEEL_ITEM = 36;
 function timeWheel(value, onChange) {
-  // value kosong ('') → roda mulai di 00:00 tapi belum ada yang dipilih;
-  // nilai baru dikirim hanya setelah pengguna menggeser / mengetuk angka.
+  // value kosong berarti jam belum dipilih
   let hh = Math.floor(hhmmToMin(value) / 60), mm = Math.round((hhmmToMin(value) % 60) / 5) * 5;
   if (mm === 60) mm = 55;
   const emit = () => onChange(pad(hh) + ':' + pad(mm));
   const col = (count, step, get, set, label) => {
     const el = h('div', { class: 'tw-col', tabindex: '0', role: 'listbox', 'aria-label': label });
     for (let i = 0; i < count; i++) {
-      el.append(h('div', { class: 'tw-item', role: 'option', onclick: () => { el.scrollTo({ top: i * WHEEL_ITEM, behavior: 'smooth' }); set(i * step); emit(); }, text: pad(i * step) }));
+      el.append(h('div', { class: 'tw-item', role: 'option', onclick: () => {
+        const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        el.scrollTo({ top: i * WHEEL_ITEM, behavior: reduced ? 'auto' : 'smooth' });
+        set(i * step);
+        emit();
+      }, text: pad(i * step) }));
     }
     let t = null;
     const mark = () => {
@@ -338,11 +357,11 @@ function timeWheel(value, onChange) {
   const hc = col(24, 1, () => hh, v => { hh = v; }, 'Jam');
   const mc = col(12, 5, () => mm, v => { mm = v; }, 'Menit');
   const wrap = h('div', { class: 'tw' }, hc, h('span', { class: 'tw-sep', text: ':' }), mc, h('div', { class: 'tw-band', 'aria-hidden': 'true' }));
-  // Posisi awal diatur setelah elemen tampil (scrollTop butuh layout)
+  // Posisi diatur setelah elemen tampil
   requestAnimationFrame(() => { hc.sync(); mc.sync(); });
   return wrap;
 }
-// Tombol jam yang membuka/menutup roda di bawahnya
+// Tombol untuk membuka pemilih jam
 function timeField(value, onChange, label) {
   const empty = !isTime(value);
   const chip = h('button', { type: 'button', class: 'time-chip mono' + (empty ? ' is-empty' : ''), 'aria-expanded': 'false', 'aria-label': (label || 'Jam') + ' ' + (empty ? 'belum dipilih' : value) + '. Ketuk untuk memilih jam', text: empty ? '--:--' : value });
@@ -351,13 +370,18 @@ function timeField(value, onChange, label) {
     const open = holder.hidden;
     holder.hidden = !open;
     chip.setAttribute('aria-expanded', open ? 'true' : 'false');
-    if (open) holder.replaceChildren(timeWheel(isTime(chip.textContent) ? chip.textContent : '', v => { chip.textContent = v; chip.classList.remove('is-empty'); onChange(v); }));
+    if (open) holder.replaceChildren(timeWheel(isTime(chip.textContent) ? chip.textContent : '', v => {
+      const prev = chip.textContent;
+      const wasEmpty = chip.classList.contains('is-empty');
+      if (onChange(v) === false) { chip.textContent = prev; chip.classList.toggle('is-empty', wasEmpty); return; }
+      chip.textContent = v;
+      chip.classList.remove('is-empty');
+    }));
   });
   return { chip, holder };
 }
 
-// Waktu makan untuk pengingat buatan pengguna: dari nama (mis. "Makan siang
-// kantor" → siang), kalau tidak cocok dari jamnya.
+// Tentukan waktu makan dari nama pengingat, kalau tidak ada dari jamnya
 function mealForReminder(label, time) {
   const n = String(label || '').toLowerCase();
   if (/sarapan|pagi/.test(n)) return 'sarapan';
@@ -368,19 +392,17 @@ function mealForReminder(label, time) {
   return hr < 10 ? 'sarapan' : hr < 15 ? 'siang' : hr < 18 ? 'camilan' : 'malam';
 }
 
-/* ------------------------------------------------------------------
-   21. MODAL: ATUR PENGINGAT
-   ------------------------------------------------------------------ */
+/* === Modal pengingat === */
 function openRemindersModal() {
   const box = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Atur pengingat' });
   const body = h('div', { class: 'modal-body stack-5' });
 
-  const paint = () => {
+  const paint = (refocusKey) => {
     const perm = notifyPermission();
     const today = todayKey();
     const log = getLog(today);
 
-    // --- Status notifikasi + penjelasan batasnya (diminta eksplisit) ---
+    // Status notifikasi
     const notifRow = h('div', { class: 'info-box' },
       h('div', { class: 'row-between gap-2' },
         h('div', { class: 'min-w-0' },
@@ -393,15 +415,15 @@ function openRemindersModal() {
                     : 'Aktif sebagai banner di dalam halaman.' })),
         h('label', { class: 'switch' },
           (() => {
-            const cb = h('input', { type: 'checkbox', checked: notifyOn(), 'aria-label': 'Nyalakan atau matikan notifikasi pengingat' });
-            cb.addEventListener('change', async () => { await setNotifyEnabled(cb.checked); paint(); });
+            const cb = h('input', { type: 'checkbox', 'data-fk': 'notify-on', checked: notifyOn(), 'aria-label': 'Nyalakan atau matikan notifikasi pengingat' });
+            cb.addEventListener('change', async () => { await setNotifyEnabled(cb.checked); paint('notify-on'); });
             return cb;
           })(),
           h('span', { class: 'switch-ui', 'aria-hidden': 'true' }))),
       (() => {
         const cb = h('input', { type: 'checkbox', checked: state.settings.notify.sound, 'aria-label': 'Bunyikan nada pengingat' });
         cb.addEventListener('change', () => { state.settings.notify.sound = cb.checked; userChanged = true; save(); });
-        // Tombol "Coba bunyi" sengaja di luar <label> agar tidak ikut mengubah centang
+        // Di luar <label> supaya klik tidak mengubah saklar
         return h('div', { class: 'row gap-2 mt-2 fs-11' },
           h('label', { class: 'row gap-2' }, cb, h('span', { text: 'Bunyikan nada pendek saat pengingat muncul' })),
           h('button', { type: 'button', class: 'link-amber', onclick: () => beep(), text: 'Coba bunyi (5 dtk)' }));
@@ -409,37 +431,42 @@ function openRemindersModal() {
       h('p', { class: 'fs-10 t-500 mt-2', text: 'Alarm berbunyi 5 detik selama Piringku terbuka.' }),
     );
 
-    // --- Daftar pengingat ---
+    // Daftar pengingat
     state.reminders = dedupeReminders(state.reminders || []);
     const rows = state.reminders.map(r => {
       const T = REMINDER_TYPES[r.type] || REMINDER_TYPES.meal;
       const satisfied = reminderSatisfied(log, r);
+      // Hanya bisa dibatalkan kalau selesai karena ditandai
+      const canUndo = reminderDone(log, r.id) && !(r.type === 'meal' && log.foods.some(f => f.meal === r.meal));
 
       const tf = timeField(r.time, v => {
-        if (!isTime(v)) return;
-        // Edit jam tidak boleh menghasilkan duplikat label+jam dengan pengingat lain
-        if (reminderConflict(state.reminders, r.label, v, r.id)) { showToast('', 'Sudah ada pengingat "' + r.label + '" pada jam ' + v + '.'); return; }
+        if (!isTime(v)) return false;
+        // Tolak kalau label dan jamnya sama dengan pengingat lain
+        if (reminderConflict(state.reminders, r.label, v, r.id)) { showToast('', 'Sudah ada pengingat "' + r.label + '" pada jam ' + v + '.'); return false; }
         firedKeys(r).forEach(k => firedToday.delete(k));
+        delete snoozedUntil[r.id];
         r.time = v;
-        commit(); // render halaman saja; roda tidak digambar ulang supaya geseran tidak terputus
+        commit(); // modal tidak digambar ulang supaya geseran tidak terputus
+        return true;
       }, 'Jam pengingat ' + r.label);
       const timeInput = tf.chip;
 
-      const toggle = h('input', { type: 'checkbox', checked: r.enabled, 'aria-label': (r.enabled ? 'Nonaktifkan ' : 'Aktifkan ') + r.label });
-      toggle.addEventListener('change', () => { r.enabled = toggle.checked; commit(); paint(); });
+      const toggle = h('input', { type: 'checkbox', 'data-fk': 'rem-en-' + r.id, checked: r.enabled, 'aria-label': (r.enabled ? 'Nonaktifkan ' : 'Aktifkan ') + r.label });
+      toggle.addEventListener('change', () => { r.enabled = toggle.checked; commit(); paint('rem-en-' + r.id); });
 
       const dayBtns = h('div', { class: 'day-pick', role: 'group', 'aria-label': 'Hari pengulangan ' + r.label },
         DAY_LABELS.map((lbl, i) => {
           const d = i + 1;
           const on = r.days.includes(d);
+          const dk = 'rem-day-' + r.id + '-' + d;
           return h('button', {
-            type: 'button', class: 'day-btn' + (on ? ' on' : ''), 'aria-pressed': on ? 'true' : 'false',
+            type: 'button', class: 'day-btn' + (on ? ' on' : ''), 'data-fk': dk, 'aria-pressed': on ? 'true' : 'false',
             'aria-label': lbl + (on ? ': aktif' : ': nonaktif'),
             onclick: () => {
               if (on) { if (r.days.length <= 1) { showToast('', 'Minimal satu hari harus dipilih.'); return; } r.days = r.days.filter(x => x !== d); }
               else r.days = [...r.days, d].sort();
               commit();
-              paint();
+              paint(dk);
             }, text: lbl,
           });
         }));
@@ -460,13 +487,13 @@ function openRemindersModal() {
         tf.holder,
         dayBtns,
         h('div', { class: 'row gap-2 mt-2 wrap' },
-          r.enabled && !satisfied && h('button', { type: 'button', class: 'rem-btn', onclick: () => { completeReminder(r); if (activeModal) paint(); }, text: 'Tandai sudah dilakukan' }),
-          r.enabled && satisfied && r.type !== 'meal' && h('button', { type: 'button', class: 'rem-btn ghost', onclick: () => { setReminderDone(today, r.id, false); paint(); }, text: 'Batalkan tanda' }),
-          !DEFAULT_REMINDERS.some(d => d.id === r.id) && h('button', { type: 'button', class: 'del-btn', title: 'Hapus pengingat', 'aria-label': 'Hapus pengingat ' + r.label, onclick: () => { state.reminders = state.reminders.filter(x => x !== r); commit(); paint(); } }, icon('trash', 'ic-4'))),
+          r.enabled && !satisfied && h('button', { type: 'button', class: 'rem-btn', onclick: () => { const prevBox = activeModal && activeModal.box; completeReminder(r); if (activeModal && activeModal.box === prevBox) paint(); }, text: 'Tandai sudah dilakukan' }),
+          r.enabled && canUndo && h('button', { type: 'button', class: 'rem-btn ghost', onclick: () => { setReminderDone(today, r.id, false); paint(); }, text: 'Batalkan tanda' }),
+          !DEFAULT_REMINDERS.some(d => d.id === r.id) && h('button', { type: 'button', class: 'del-btn', title: 'Hapus pengingat', 'aria-label': 'Hapus pengingat ' + r.label, onclick: () => { stopAlarm(); firedKeys(r).forEach(k => firedToday.delete(k)); delete snoozedUntil[r.id]; state.reminders = state.reminders.filter(x => x !== r); commit(); paint(); } }, icon('trash', 'ic-4'))),
       );
     });
 
-    // --- Tambah pengingat baru (semua isian awalnya kosong / belum dipilih) ---
+    // Form tambah pengingat
     const nLabel = h('input', { type: 'text', class: 'input-sm flex-1', value: '', maxlength: String(MAX_NAME + 20), placeholder: 'Nama pengingat, mis. "Camilan sore"', 'aria-label': 'Nama pengingat baru' });
     const nType = h('select', { class: 'input-xs', 'aria-label': 'Jenis pengingat' },
       h('option', { value: '', text: '-- Pilih jenis pengingat --' }),
@@ -476,9 +503,9 @@ function openRemindersModal() {
     const ntf = timeField(newTime, v => { newTime = v; syncAdd(); }, 'Jam pengingat baru');
     const nTime = ntf.chip;
     const addBtn = h('button', { type: 'submit', class: 'btn-emerald', text: 'Tambah' });
-    // Tombol Tambah hanya aktif bila nama, jenis, dan jam sudah diisi pengguna
+    // Tombol aktif kalau nama, jenis, dan jam sudah diisi
     const syncAdd = () => {
-      const ready = !!nLabel.value.trim() && nType.value in REMINDER_TYPES && isTime(newTime);
+      const ready = !!nLabel.value.trim() && hasKey(REMINDER_TYPES, nType.value) && isTime(newTime);
       addBtn.disabled = !ready;
       addBtn.title = ready ? 'Tambah pengingat' : 'Isi nama, pilih jenis, dan pilih jam dulu';
     };
@@ -489,10 +516,9 @@ function openRemindersModal() {
       if ((state.reminders || []).length >= MAX_REMINDERS) { showToast('', 'Maksimal ' + MAX_REMINDERS + ' pengingat.'); return; }
       const label = nLabel.value.trim().slice(0, MAX_NAME + 20);
       if (!label) { showToast('', 'Nama pengingat belum diisi.'); nLabel.focus(); return; }
-      if (!(nType.value in REMINDER_TYPES)) { showToast('', 'Pilih jenis pengingat dulu.'); nType.focus(); return; }
+      if (!hasKey(REMINDER_TYPES, nType.value)) { showToast('', 'Pilih jenis pengingat dulu.'); nType.focus(); return; }
       if (!isTime(newTime)) { showToast('', 'Pilih jam pengingat dulu.'); nTime.focus(); return; }
-      // Pengingat makan ditautkan ke waktu makan yang cocok dengan namanya,
-      // atau (bila tidak cocok) ke waktu makan sesuai jamnya.
+      // Hubungkan pengingat ke waktu makannya
       const r = sanitizeReminder({ id: uid('r'), type: nType.value, label, time: newTime, days: ALL_DAYS.slice(), enabled: true, custom: true, meal: mealForReminder(label, newTime), ml: WATER_GLASS });
       if (!r) return;
       if (state.reminders.some(x => x.id === r.id) || reminderConflict(state.reminders, r.label, r.time)) {
@@ -514,6 +540,10 @@ function openRemindersModal() {
         h('div', { class: 'stack-3' }, rows)),
       h('div', null, h('span', { class: 'field-label b', text: 'Tambah Pengingat Sendiri:' }), addForm, ntf.holder),
     );
+    if (refocusKey) {
+      const el = Array.from(body.querySelectorAll('[data-fk]')).find(node => node.dataset.fk === refocusKey);
+      if (el) el.focus();
+    }
   };
 
   box.append(modalHeader('bell', 'bg-sky-soft c-sky', 'Pengingat Makan & Minum', 'Atur jam, hari, notifikasi, dan tandai yang sudah dilakukan'), body);

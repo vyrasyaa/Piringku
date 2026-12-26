@@ -1,33 +1,25 @@
-/* Piringku — Struk per waktu makan (konsep Multimedia: Pengolahan, Kompresi, Distribusi)
-   Semua makanan di satu waktu makan (Sarapan / Makan Siang / Makan Malam /
-   Camilan) dicetak jadi satu struk bergaya "receipt" Instagram: foto
-   hitam-putih, @nama, baris bertitik, total dilingkari pulpen, stiker hologram.
-
-   Struk TIDAK dicetak otomatis. Pengguna membuka "Cetak Struk", memilih mode
-   kompresi (PNG lossless / WebP / JPEG) dan resolusi, melihat ukuran berkas
-   NYATA tiap mode, lalu memilih: unduh, bagikan, atau cetak ke printer.
-   Semua diolah dengan Canvas API di perangkat — tanpa pustaka dan server.
-   ------------------------------------------------------------------ */
+/* Struk per waktu makan.
+   Struk digambar di Canvas, lalu bisa diunduh, dibagikan, atau dicetak. */
 'use strict';
 
-const RC_WIDTH = 26; // lebar baris (karakter) termasuk satuan "KKAL"
+const RC_WIDTH = 26; // jumlah karakter per baris
 const RC_MONO = '"SF Mono", "JetBrains Mono", Menlo, Consolas, "Liberation Mono", "Courier New", monospace';
 const RC_SANS = 'system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
 const RC_HAND = '"Segoe Print", "Bradley Hand", "Comic Sans MS", "Chalkboard SE", cursive';
 const RC_EMOJI = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
 
-// Desain struk berbeda untuk tiap waktu makan, semuanya berwarna
+// Desain struk tiap waktu makan (kontras teks >= 4.5:1 di atas paper dan band)
 const RC_THEMES = {
-  sarapan: { tag: '☀ SARAPAN', paper: '#FFF6E2', ink: '#3A2A12', accent: '#E9781B', band: '#F6A93B', bg: '#FCE3BE', muted: '#8A6A3E', stickers: ['star', 'sun', 'smile'], holo: ['#FFE08A', '#FFC48A', '#FFF3B0', '#FFD1A8', '#FFE9C2', '#FFB86B'] },
-  siang: { tag: '✦ MAKAN SIANG', paper: '#EEFBF3', ink: '#12352A', accent: '#13955F', band: '#2BC48A', bg: '#CFEFDF', muted: '#4D7A68', stickers: ['star', 'leaf', 'smile'], holo: ['#B8F5D6', '#C9F0FF', '#F2FFB8', '#A6EBC9', '#D9FFE9', '#BDE8FF'] },
-  malam: { tag: '☾ MAKAN MALAM', paper: '#1F2547', ink: '#F4EEDD', accent: '#FFD166', band: '#3D7BF2', bg: '#11152E', muted: '#A9B0D6', stickers: ['star', 'moon', 'smile'], holo: ['#FFE7A3', '#C9CCFF', '#B6E3FF', '#FFD1F0', '#E3D4FF', '#FFF2C4'] },
-  camilan: { tag: '♥ CAMILAN', paper: '#FFF0F6', ink: '#4A1630', accent: '#D94A84', band: '#F28AB3', bg: '#F9D3E3', muted: '#9A5576', stickers: ['star', 'heart', 'smile'], holo: ['#FFC8E4', '#E0CCFF', '#FFE3F0', '#FFD0D9', '#F3D4FF', '#FFB8D9'] },
+  sarapan: { tag: '☀ SARAPAN', paper: '#FFF6E2', ink: '#3A2A12', accent: '#A84E06', band: '#F6A93B', bandInk: '#2B1B05', bg: '#FCE3BE', muted: '#6E522B', stickers: ['star', 'sun', 'smile'], holo: ['#FFE08A', '#FFC48A', '#FFF3B0', '#FFD1A8', '#FFE9C2', '#FFB86B'] },
+  siang: { tag: '✦ MAKAN SIANG', paper: '#EEFBF3', ink: '#12352A', accent: '#0A7653', band: '#2BC48A', bandInk: '#0A291F', bg: '#CFEFDF', muted: '#376151', stickers: ['star', 'leaf', 'smile'], holo: ['#B8F5D6', '#C9F0FF', '#F2FFB8', '#A6EBC9', '#D9FFE9', '#BDE8FF'] },
+  malam: { tag: '☾ MAKAN MALAM', paper: '#1F2547', ink: '#F4EEDD', accent: '#FFD166', band: '#285FCC', bandInk: '#FFFFFF', bg: '#11152E', muted: '#A9B0D6', stickers: ['star', 'moon', 'smile'], holo: ['#FFE7A3', '#C9CCFF', '#B6E3FF', '#FFD1F0', '#E3D4FF', '#FFF2C4'] },
+  camilan: { tag: '♥ CAMILAN', paper: '#FFF0F6', ink: '#4A1630', accent: '#B02A62', band: '#F28AB3', bandInk: '#3B0D24', bg: '#F9D3E3', muted: '#7A3E5B', stickers: ['star', 'heart', 'smile'], holo: ['#FFC8E4', '#E0CCFF', '#FFE3F0', '#FFD0D9', '#F3D4FF', '#FFB8D9'] },
 };
 const rcTheme = meal => RC_THEMES[meal] || RC_THEMES.siang;
-// Warna petak makanan (kolase bila tidak ada foto) per kategori
+// Warna kotak makanan per kategori, dipakai kalau tidak ada foto
 const CAT_COLORS = { karbo: '#FFE08A', hewani: '#FFB4A2', nabati: '#E9C49A', sayur: '#A8E6B8', campuran: '#FFC98B', buah: '#FFB3CF', minuman: '#A9D8FF', camilan: '#D6C2FF' };
 
-// Hadiah streak 7/14/30: cap yang tercetak di setiap struk
+// Cap hadiah streak 7, 14, dan 30 hari
 const STREAK_REWARDS = [
   { id: 'streak30', days: 30, stamp: 'LEGENDA PIRING', name: 'Cap "Legenda Piring" + struk berbingkai emas' },
   { id: 'streak14', days: 14, stamp: 'SAHABAT PIRING', name: 'Cap "Sahabat Piring" di setiap struk' },
@@ -35,21 +27,21 @@ const STREAK_REWARDS = [
 ];
 const activeReward = () => STREAK_REWARDS.find(r => state.achievements[r.id]) || null;
 
-// Mode kompresi saat mencetak struk jadi gambar
+// Mode kompresi struk
 const EXPORT_MODES = [
   { id: 'png', label: 'Tanpa kompresi', type: 'image/png', q: undefined, desc: 'PNG lossless · paling tajam, paling besar' },
   { id: 'jelas', label: 'Jelas', type: 'image/webp', q: 0.9, desc: 'WebP mutu 90% · nyaris tanpa beda' },
   { id: 'seimbang', label: 'Seimbang', type: 'image/webp', q: 0.75, desc: 'WebP mutu 75% · cocok untuk dibagikan' },
-  { id: 'hemat', label: 'Hemat', type: 'image/jpeg', q: 0.5, desc: 'JPEG mutu 50% · dibuka di mana saja, ada artefak' },
+  { id: 'hemat', label: 'Hemat', type: 'image/webp', q: 0.5, desc: 'WebP mutu 50% · paling kecil, ada sedikit artefak' },
 ];
-// Tinggi struk dinamis (mengikuti jumlah foto & menu), jadi hanya lebar yang dipilih
+// Pilihan lebar gambar, tingginya mengikuti isi struk
 const EXPORT_SIZES = [
   { id: 'story', label: 'Besar · lebar 1080 px', w: 1080 },
   { id: 'kecil', label: 'Kecil · lebar 720 px', w: 720 },
 ];
-const RC_MAX_PHOTOS = 6; // maksimal 6 foto unik per struk (2 kolom × 3 baris)
+const RC_MAX_PHOTOS = 6; // maksimal foto per struk
 
-/* ---------- Isi struk ---------- */
+/* Isi struk */
 function mealFoods(meal, date) {
   const log = state.logs[date];
   return log ? log.foods.filter(f => f.meal === meal) : [];
@@ -67,7 +59,7 @@ function dotLine(label, value, width) {
 function shortFoodName(name) { return String(name).replace(/\s*\(.*?\)/g, '').toUpperCase(); }
 const kkal = n => fmt(n) + ' KKAL';
 function receiptLines(foods) { return foods.map(f => dotLine(shortFoodName(f.name), kkal(f.kcal))); }
-// Coretan tangan di samping total: seberapa besar waktu makan ini dari target harian
+// Coretan di samping total, tergantung persentase dari target harian
 function receiptNote(kcal, target) {
   const share = kcal / (target || 1);
   if (share >= 0.45) return 'omg';
@@ -75,10 +67,7 @@ function receiptNote(kcal, target) {
   if (share >= 0.15) return 'pas';
   return 'ringan';
 }
-/* ---------- Multi-foto ----------
-   Setiap entri makanan menyimpan photoId-nya sendiri (entri dari satu kali
-   upload memakai photoId yang sama, jadi tidak dihitung ganda). Foto unik
-   dikumpulkan sesuai urutan menu, maksimal RC_MAX_PHOTOS. */
+/* Kumpulkan foto dari menu yang dipilih, foto yang sama dihitung sekali */
 function uniquePhotoIds(foods) {
   const ids = [];
   for (const f of foods) if (f.photo && !ids.includes(f.photo) && photoUrl(f.photo)) ids.push(f.photo);
@@ -87,13 +76,13 @@ function uniquePhotoIds(foods) {
 function uniquePhotos(foods) {
   return uniquePhotoIds(foods).slice(0, RC_MAX_PHOTOS).map(id => ({ id, url: photoUrl(id) }));
 }
-// Tata letak grid foto seragam 1:1: 1 → 1×1, 2 → 2×1, 3–4 → 2×2, 5–6 → 2×3
+// Susunan foto (kolom x baris): 1 = 1x1, 2 = 2x1, 3-4 = 2x2, 5-6 = 2x3
 function photoGrid(n) {
   if (n <= 0) return { cols: 0, rows: 0 };
   if (n === 1) return { cols: 1, rows: 1 };
   return { cols: 2, rows: Math.ceil(Math.min(n, RC_MAX_PHOTOS) / 2) };
 }
-// Pilihan awal di modal cetak: item tercentang sampai 6 foto unik pertama
+// Pilihan awal: menu sampai 6 foto pertama
 function defaultReceiptSelection(foods) {
   const seen = [], sel = [];
   for (const f of foods) {
@@ -107,8 +96,7 @@ function defaultReceiptSelection(foods) {
   return sel;
 }
 
-// Foto terbaru di waktu makan ini → { url }. Metadata kompresi sengaja TIDAK
-// dibawa ke struk; kompresi hanya optimasi sistem di latar belakang (media.js).
+// Ambil foto terbaru di waktu makan ini
 function receiptPhotoInfo(foods) {
   for (let i = foods.length - 1; i >= 0; i--) {
     const id = foods[i].photo;
@@ -119,11 +107,8 @@ function receiptPhotoInfo(foods) {
 }
 function receiptPhoto(foods) { const p = receiptPhotoInfo(foods); return p ? p.url : null; }
 
-/* ---------- Validasi ketat tombol Cetak Struk ----------
-   Struk hanya bisa dicetak bila:
-   1. sudah ada menu di waktu makan itu, DAN
-   2. sesi makan itu punya foto makanan yang masih tersedia.
-   Tanpa foto → tombol disabled (tidak bisa diklik). Hasil: { ok, reason, hint } */
+/* Struk bisa dicetak kalau sudah ada menu dan fotonya.
+   Hasil: { ok, reason, hint } */
 function receiptReady(meal, date) {
   const foods = mealFoods(meal, date);
   if (!foods.length) {
@@ -134,14 +119,14 @@ function receiptReady(meal, date) {
   }
   return { ok: true, reason: '', hint: '' };
 }
-// Petak berwarna untuk kolase: emoji makanan + warna kategorinya
+// Kotak warna dan emoji makanan
 function foodTiles(foods) {
   return foods.slice(0, 4).map(f => {
     const id = foodIdOf(f), food = id ? findFood(id) : null;
     return { emoji: typeof foodIcon === 'function' ? foodIcon(f.name) : '🍽️', color: CAT_COLORS[food ? food.cat : 'campuran'] || '#FFC98B' };
   });
 }
-// selectedIds (opsional): hanya item yang dicentang di modal Cetak Struk.
+// selectedIds: menu yang dicentang di modal Cetak Struk
 function receiptData(meal, date, selectedIds) {
   const all = mealFoods(meal, date);
   const foods = Array.isArray(selectedIds) ? all.filter(f => selectedIds.includes(f.id)) : all;
@@ -159,7 +144,7 @@ function receiptData(meal, date, selectedIds) {
   };
 }
 
-/* ---------- Bentuk stiker & coretan (koordinat 0–100) ---------- */
+/* Bentuk stiker dan coretan (koordinat 0-100) */
 function starD(cx, cy, R, r, points) {
   let d = '';
   for (let i = 0; i < points * 2; i++) {
@@ -203,7 +188,7 @@ function penSvg(d, cls, viewBox) {
     [svgNode('path', { d, fill: 'none', stroke: 'currentColor', 'stroke-width': '3', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'vector-effect': 'non-scaling-stroke' })]);
 }
 
-/* ---------- Struk sebagai DOM (pratinjau) ---------- */
+/* Pratinjau struk (HTML) */
 function receiptEl(d) {
   const T = d.theme;
   const [s1, s2, s3] = T.stickers;
@@ -214,7 +199,7 @@ function receiptEl(d) {
     : h('div', { class: 'rc-photo rc-collage n' + Math.max(1, d.tiles.length) }, d.tiles.map(t => h('span', { style: { background: t.color }, text: t.emoji })));
   return h('article', {
     class: 'receipt rc-' + d.meal + (d.reward && d.reward.days >= 30 ? ' rc-gold' : ''), 'aria-label': 'Struk ' + mealLabel(d.meal),
-    style: { '--rc-paper': T.paper, '--rc-ink': T.ink, '--rc-accent': T.accent, '--rc-band': T.band, '--rc-muted': T.muted },
+    style: { '--rc-paper': T.paper, '--rc-ink': T.ink, '--rc-accent': T.accent, '--rc-band': T.band, '--rc-band-ink': T.bandInk || '#FFFFFF', '--rc-muted': T.muted },
   },
     h('div', { class: 'rc-band', text: T.tag }),
     stickerSvg(s1, 'rc-st-1', T.holo),
@@ -236,7 +221,7 @@ function receiptEl(d) {
     h('div', { class: 'rc-foot' }, h('img', { class: 'rc-logo', src: 'favicon.svg', alt: 'Piringku' }), stickerSvg(s3, 'rc-st-3', T.holo)));
 }
 
-/* ---------- Struk sebagai gambar (Canvas API) ---------- */
+/* Gambar struk (Canvas) */
 function loadImage(src) {
   return new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = src; });
 }
@@ -275,7 +260,7 @@ function drawSticker(ctx, kind, cx, cy, size, rot, holo) {
   if (kind === 'sun') drawPath(ctx, 'M50 26a24 24 0 1 0 .01 0Z', -size / 2, -size / 2, size, size, 100, 100, { fill: 'rgba(255,255,255,.35)' });
   ctx.restore();
 }
-// Logo Piringku (sama dengan favicon.svg) digambar langsung supaya kanvas tidak "tercemar"
+// Gambar logo langsung di canvas
 const LOGO_ARCS = [[6, 30, '#EF4B4B'], [38, 62, '#3D7BF2'], [70, 94, '#F5A524'], [110, 350, '#2BC48A']];
 function drawLogo(ctx, x, y, size) {
   ctx.save();
@@ -297,19 +282,18 @@ function drawLogo(ctx, x, y, size) {
   ctx.restore();
 }
 
-// Struk digambar di kanvas 1080 px lebar; tinggi mengikuti jumlah makanan
+// Lebar struk 1080 px
 async function receiptCanvas(d) {
   const T = d.theme;
   const W = 1080, LH = 56, PW = 720;
-  // Grid foto seragam 1:1. 1 foto → satu kotak besar di tengah; 2–6 foto →
-  // 2 kolom, kotak sama besar, baris bertambah ke bawah (maks. 3 baris).
+  // Satu foto dibuat besar di tengah, lebih dari satu dibuat 2 kolom
   const n = d.photos.length;
   const g = photoGrid(n);
   const GAP = 22;
   const cell = n === 1 ? 360 : n ? 260 : 0;
   const fw = n ? g.cols * cell + (g.cols - 1) * GAP : 340;
   const fh = n ? g.rows * cell + (g.rows - 1) * GAP : 400;
-  // Tinggi kanvas dihitung dari: header + baris foto + baris menu + footer
+  // Hitung tinggi canvas
   const PH = 150 + fh + 100 + 76 + 60 + d.lines.length * LH + 50 + 84 + 56 + (d.reward ? 90 : 0) + 140 + 40 + 84 + 90;
   const H = PH + 220;
   const c = document.createElement('canvas');
@@ -335,13 +319,12 @@ async function receiptCanvas(d) {
   // Pita warna waktu makan
   ctx.fillStyle = T.band;
   ctx.fillRect(px, py + 34, PW, 58);
-  ctx.fillStyle = '#FFFFFF';
+  ctx.fillStyle = T.bandInk || '#FFFFFF';
   ctx.font = '800 30px ' + RC_SANS;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillText(T.tag.split('').join(' '), cx, py + 64);
 
-  // Foto: tiap sel persegi 1:1 sama besar, dipotong dari tengah (center-crop).
-  // Tanpa foto → kolase petak makanan berwarna.
+  // Potong foto jadi persegi dari tengah. Tanpa foto, pakai kotak warna.
   const fx = cx - fw / 2, fy = py + 150;
   let drawn = false;
   if (n) {
@@ -399,7 +382,7 @@ async function receiptCanvas(d) {
   y += 50;
   ctx.fillText('-'.repeat(RC_WIDTH), lx, y);
 
-  // Total dilingkari pulpen + coretan tangan
+  // Lingkaran di total dan coretan
   y += 84;
   ctx.font = '700 32px ' + RC_MONO;
   const label = 'TOTAL';
@@ -443,15 +426,15 @@ async function receiptCanvas(d) {
   y += 40;
   drawLogo(ctx, cx - 42, y, 84);
 
-  // Coretan bintang pulpen + stiker hologram (posisi meniru foto referensi)
+  // Bintang dan stiker
   const [s1, s2, s3] = T.stickers;
-  // Bintang ditaruh di sisa ruang kiri/kanan grid foto supaya tidak menutupi foto
+  // Bintang diletakkan di samping foto
   const side = (PW - fw) / 2;
   const sL = clamp(side - 30, 36, 104), sR = clamp(side - 40, 30, 58), sR2 = clamp(side - 50, 24, 44);
   drawPath(ctx, PEN_STAR, px + (side - sL) / 2, fy + 130, sL, sL, 100, 100, { stroke: T.accent, lw: 4 });
   drawPath(ctx, PEN_STAR, fx + fw + (side - sR) / 2, fy + 160, sR, sR, 100, 100, { stroke: T.accent, lw: 4 });
   drawPath(ctx, PEN_STAR, fx + fw + (side - sR2) / 2 + 10, fy + 160 + sR + 20, sR2, sR2, 100, 100, { stroke: T.accent, lw: 4 });
-  const stk = clamp(side + 20, 84, 118); // stiker kiri atas tidak menutupi foto
+  const stk = clamp(side + 20, 84, 118); // jangan sampai menutupi foto
   drawSticker(ctx, s1, px + Math.max(stk / 2 - 8, side / 2), fy - 30, stk, -12, T.holo);
   drawSticker(ctx, s2, px + PW - 56, (linesTop + linesBottom) / 2 - 6, 96, 8, T.holo);
   drawSticker(ctx, s3, px + PW - 140, y + 34, 108, -6, T.holo);
@@ -463,7 +446,7 @@ async function receiptCanvas(d) {
   return c;
 }
 
-/* ---------- KOMPRESI: kanvas → berkas sesuai mode ---------- */
+/* === Kompresi struk === */
 function scaledCanvas(src, w) {
   if (w >= src.width) return src;
   const c = document.createElement('canvas');
@@ -473,8 +456,10 @@ function scaledCanvas(src, w) {
   ctx.drawImage(src, 0, 0, c.width, c.height);
   return c;
 }
-function canvasBlob(c, mode) {
-  return new Promise(res => c.toBlob(b => res(b), mode.type, mode.q));
+// Safari tidak bisa membuat WebP, jadi pakai JPEG
+async function canvasBlob(c, mode) {
+  const b = await toBlobAsync(c, mode.type, mode.q);
+  return mode.type === 'image/webp' && (!b || b.type !== 'image/webp') ? toBlobAsync(c, 'image/jpeg', mode.q) : b;
 }
 const extOf = type => (type === 'image/webp' ? 'webp' : type === 'image/jpeg' ? 'jpg' : 'png');
 const fmtName = type => (type === 'image/webp' ? 'WebP' : type === 'image/jpeg' ? 'JPEG' : 'PNG');
@@ -482,7 +467,7 @@ const canShareFiles = () => {
   try { return !!(navigator.canShare && typeof File === 'function' && navigator.canShare({ files: [new File([''], 'x.png', { type: 'image/png' })] })); } catch (_) { return false; }
 };
 
-/* ---------- MODAL: CETAK STRUK ---------- */
+/* === Modal cetak struk === */
 function openPrintModal(meal, date) {
   const ready = receiptReady(meal, date);
   if (!ready.ok) { showToast('', mealLabel(meal) + ': ' + ready.hint); return; }
@@ -496,15 +481,15 @@ function openPrintModal(meal, date) {
   const previewEl = h('div', { class: 'print-preview', style: { background: d.theme.bg } });
   let buildSeq = 0;
 
-  // Panel seleksi: thumbnail, nama, porsi, kalori, checkbox
-  function paintPick() {
+  // Daftar menu yang bisa dicentang
+  function paintPick(refocusId) {
     const nPhotos = uniquePhotoIds(allFoods.filter(f => selected.includes(f.id))).length;
     pickEl.replaceChildren(
       h('div', { class: 'row-between gap-2' },
         h('span', { class: 'field-label b', text: 'Pilih menu yang akan dicetak di struk (maks. ' + RC_MAX_PHOTOS + ' foto unik):' }),
         h('span', { class: 'badge-emerald mono', text: nPhotos + '/' + RC_MAX_PHOTOS + ' foto' })),
       h('ul', { class: 'pick-list' }, allFoods.map(f => {
-        const cb = h('input', { type: 'checkbox', checked: selected.includes(f.id), 'aria-label': 'Cetak ' + f.name });
+        const cb = h('input', { type: 'checkbox', 'data-pick-id': f.id, checked: selected.includes(f.id), 'aria-label': 'Cetak ' + f.name });
         cb.addEventListener('change', () => toggleItem(f.id, cb));
         const url = f.photo ? photoUrl(f.photo) : null;
         return h('li', null, h('label', { class: 'pick-item' + (cb.checked ? ' on' : '') },
@@ -514,6 +499,10 @@ function openPrintModal(meal, date) {
             h('span', { class: 'pick-name', text: f.name }),
             h('span', { class: 'pick-meta mono', text: f.serving + ' · ' + fmt(f.kcal) + ' kkal' }))));
       })));
+    if (refocusId) {
+      const target = Array.from(pickEl.querySelectorAll('[data-pick-id]')).find(el => el.dataset.pickId === refocusId);
+      if (target) target.focus();
+    }
   }
   function toggleItem(id, cb) {
     const next = cb.checked ? selected.concat(id) : selected.filter(x => x !== id);
@@ -522,14 +511,14 @@ function openPrintModal(meal, date) {
       showToast('', 'Maksimal 6 foto berbeda dalam satu struk.');
       return;
     }
-    selected = allFoods.filter(f => next.includes(f.id)).map(f => f.id); // urutan tetap seperti menu
-    refresh();
+    selected = allFoods.filter(f => next.includes(f.id)).map(f => f.id); // urutan sama dengan menu
+    refresh(id);
   }
-  // Teks menu, grid foto, tinggi kanvas, total kalori & makro diperbarui langsung
-  function refresh() {
+  // Perbarui struk sesuai menu yang dicentang
+  function refresh(refocusId) {
     d = receiptData(meal, date, selected);
     previewEl.replaceChildren(selected.length ? receiptEl(d) : h('p', { class: 'empty', text: 'Centang minimal satu menu untuk mencetak struk.' }));
-    paintPick();
+    paintPick(refocusId);
     st.base = null;
     if (selected.length) build(); else { st.blobs = {}; st.busy = false; paint(); }
   }
@@ -539,18 +528,20 @@ function openPrintModal(meal, date) {
     st.busy = true; st.blobs = {}; paint();
     try {
       const base = st.base || await receiptCanvas(d);
-      if (seq !== buildSeq) return; // pilihan berubah saat menggambar
+      if (seq !== buildSeq) return; // pilihan sudah berubah
       st.base = base;
       const size = EXPORT_SIZES.find(s => s.id === st.size);
       const c = scaledCanvas(st.base, size.w);
       st.dim = c.width + '×' + c.height;
-      // Ukuran tiap mode dihitung dari berkas yang benar-benar dibuat, bukan perkiraan
+      // Buat semua mode supaya ukuran berkasnya bisa dibandingkan
       const blobs = await Promise.all(EXPORT_MODES.map(m => canvasBlob(c, m)));
       if (seq !== buildSeq) return;
       EXPORT_MODES.forEach((m, i) => { st.blobs[m.id] = blobs[i]; });
     } catch (_) {
+      if (seq !== buildSeq) return;
       showToast('', 'Gagal membuat gambar struk.');
     }
+    if (seq !== buildSeq) return;
     st.busy = false; paint();
   }
 
@@ -573,17 +564,33 @@ function openPrintModal(meal, date) {
     try { await navigator.share({ files: [new File([f.blob], f.name, { type: f.blob.type })], title: 'Struk ' + mealLabel(meal) }); }
     catch (e) { if (e && e.name !== 'AbortError') showToast('', 'Gagal membagikan.'); }
   }
-  // Cetak ke printer / PDF: gambar struk ditaruh di area cetak khusus
+  // Cetak ke printer atau PDF
   function printPaper() {
     const f = fileFor(); if (!f) return;
+    // Bersihkan state cetak laporan/struk sebelumnya
+    document.body.classList.remove('printing-report');
+    document.querySelectorAll('#printArea').forEach(el => el.remove());
     const url = URL.createObjectURL(f.blob);
-    const area = h('div', { id: 'printArea' }, h('img', { src: url, alt: 'Struk' }));
+    const img = h('img', { src: url, alt: 'Struk ' + mealLabel(meal) });
+    const area = h('div', { id: 'printArea' }, img);
     document.body.append(area);
     document.body.classList.add('printing-receipt');
-    let cleaned = false;
-    const done = () => { if (cleaned) return; cleaned = true; document.body.classList.remove('printing-receipt'); area.remove(); URL.revokeObjectURL(url); window.removeEventListener('afterprint', done); };
+    let cleaned = false, fallbackTimer = null;
+    const done = () => {
+      if (cleaned) return;
+      cleaned = true;
+      clearTimeout(fallbackTimer);
+      document.body.classList.remove('printing-receipt');
+      area.remove();
+      URL.revokeObjectURL(url);
+      window.removeEventListener('afterprint', done);
+    };
     window.addEventListener('afterprint', done);
-    area.querySelector('img').onload = () => { try { window.print(); } catch (_) { done(); } };
+    img.onerror = () => { showToast('', 'Gagal memuat gambar struk untuk dicetak.'); done(); };
+    img.onload = () => {
+      try { window.print(); } catch (_) { done(); return; }
+      fallbackTimer = setTimeout(done, 15000);
+    };
   }
 
   function paint() {
@@ -603,7 +610,7 @@ function openPrintModal(meal, date) {
         saved !== null && saved > 0 && h('p', { class: 'fs-10 c-emerald mt-1', text: '−' + saved + '% dibanding PNG' }));
     });
     const cur = st.blobs[st.mode];
-    const off = st.busy || !selected.length; // 0 item dicentang → tombol nonaktif
+    const off = st.busy || !selected.length; // nonaktif kalau tidak ada menu yang dicentang
     optsEl.replaceChildren(
       h('span', { class: 'field-label b', text: 'Mode kompresi' }),
       h('div', { class: 'stack-2' }, cards),

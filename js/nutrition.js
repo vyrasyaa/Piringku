@@ -1,12 +1,8 @@
-/* Piringku — Target kalori, database gizi & perhitungan porsi.
-   Pencatatan makanan hanya lewat pilihan dari database ini, jadi setiap entri
-   pasti punya nilai gizi (tidak ada teks bebas yang gagal dibaca). */
+/* Perhitungan target kalori dan nilai gizi per porsi */
 'use strict';
 
 function calcTargets(p) {
-  // Profil kosong/tidak lengkap tidak boleh membuat rumus error; nilai dijepit
-  // ke rentang wajar (cadangan internal). UI tetap memakai state.profileSet
-  // untuk memutuskan apakah target boleh ditampilkan.
+  // Batasi nilai profil supaya rumus tidak error
   p = sanitizeProfile(p);
   const bmr = Math.round(10 * p.weight + 6.25 * p.height - 5 * p.age + (p.gender === 'male' ? 5 : -161));
   const tdee = Math.round(bmr * ACTIVITY[p.activity].factor);
@@ -15,7 +11,7 @@ function calcTargets(p) {
   const kcal = Math.max(minKcal, Math.round(tdee + goal.delta));
   const fat = Math.round(0.25 * kcal / 9);
   let protein = Math.round(goal.proteinPerKg * p.weight);
-  // Jika protein + lemak sudah melebihi target kalori, protein dibatasi agar karbo minimal 0
+  // Kurangi protein kalau protein + lemak melebihi target kalori
   const proteinMax = Math.floor((kcal - 9 * fat) / 4);
   const proteinCapped = protein > proteinMax;
   if (proteinCapped) protein = proteinMax;
@@ -23,12 +19,12 @@ function calcTargets(p) {
   return { bmr, tdee, kcal, protein, fat, carbs, minKcal, proteinCapped };
 }
 
-// Kunci pencarian: huruf kecil, tanda baca (( ) / + . , dsb.) jadi spasi.
+// Ubah ke huruf kecil dan ganti tanda baca dengan spasi
 function normKey(s) {
   return String(s).toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
 }
 
-// Database siap pakai (dari FOOD_DB_RAW di data.js). Semua nilai = perkiraan (src 'est').
+// Bentuk database dari FOOD_DB_RAW
 const FOOD_DB = FOOD_DB_RAW.map(r => {
   const aliases = r[8].map(normKey).filter(Boolean);
   return {
@@ -42,8 +38,7 @@ const FOOD_BY_ID = new Map(FOOD_DB.map(f => [f.id, f]));
 function containsWord(text, key) { return (' ' + text + ' ').indexOf(' ' + key + ' ') !== -1; }
 function findFood(id) { return FOOD_BY_ID.get(id); }
 
-// Katalog: cari makanan berdasarkan nama/alias, opsional filter kategori.
-// Query kosong → semua item (kategori) dalam urutan database.
+// Cari makanan dari nama atau alias, bisa difilter per kategori
 function containsWordPrefix(text, q) { return (' ' + text).indexOf(' ' + q) !== -1; }
 function searchFoods(query, cat, limit) {
   const q = normKey(query || '');
@@ -73,7 +68,7 @@ function searchFoods(query, cat, limit) {
   return limit ? out.slice(0, limit) : out;
 }
 
-// Olahraga dari teks bebas ("jogging 30 menit") → item EXERCISE_DB atau null. Kunci terpanjang menang.
+// Cari olahraga dari teks, kata kunci terpanjang diutamakan
 const EXERCISE_KEYS = (() => {
   const list = [];
   for (const e of EXERCISE_DB) {
@@ -90,7 +85,7 @@ function findExercise(text) {
 }
 function exerciseById(id) { return EXERCISE_DB.find(e => e.id === id) || null; }
 
-// Nilai per porsi × faktor jumlah
+// Nilai gizi dikali jumlah porsi
 function factorOf(food, mode, amount) {
   const f = mode === 'gram' ? amount / food.grams : amount;
   return clamp(Number.isFinite(f) ? f : 1, FACTOR_MIN, FACTOR_MAX);

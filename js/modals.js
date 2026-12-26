@@ -1,15 +1,11 @@
-/* Piringku — Modal
-   Dimuat sebagai <script> biasa (bukan module) agar bisa dibuka langsung dari file://.
-   Semua file berbagi scope global; urutan muat di index.html penting. */
+/* Modal catat makanan dan modal profil */
 'use strict';
 
-/* ------------------------------------------------------------------
-   12. MODAL
-   ------------------------------------------------------------------ */
+/* === Modal === */
 let activeModal = null;
 let lastFocus = null;
 let modalSeq = 0;
-// Dijalankan sekali saat modal ditutup — dipakai mode Foto untuk mematikan kamera
+// Dijalankan saat modal ditutup, misalnya untuk mematikan kamera
 let modalCleanup = null;
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -18,7 +14,7 @@ function openModal(content) {
   closeModal(true);
   lastFocus = focusKey(document.activeElement);
   const backdrop = h('div', { class: 'modal-backdrop', onmousedown: e => { if (e.target === backdrop) closeModal(); } }, content);
-  // Judul dialog: aria-labelledby → h3 di header modal; .modal bisa difokus sebagai cadangan
+  // Hubungkan judul modal untuk pembaca layar
   const title = content.querySelector('.modal-head h3');
   if (title) {
     if (!title.id) title.id = 'modalTitle-' + (++modalSeq);
@@ -36,17 +32,17 @@ function openModal(content) {
 }
 function closeModal(silent) {
   if (!activeModal) return;
-  if (modalCleanup) { const fn = modalCleanup; modalCleanup = null; try { fn(); } catch (_) { /* jangan halangi penutupan */ } }
+  if (modalCleanup) { const fn = modalCleanup; modalCleanup = null; try { fn(); } catch (_) { /* modal tetap harus bisa ditutup */ } }
   activeModal = null;
   $('modalRoot').replaceChildren();
   document.body.classList.remove('modal-open');
   setInert(false);
-  if (silent === true) return; // modal lain langsung dibuka; fokus diatur olehnya
-  // Tunggu render ulang, lalu cari lagi elemen asal (bisa sudah diganti oleh render())
+  if (silent === true) return; // fokus diatur modal berikutnya
+  // Kembalikan fokus ke tombol yang membuka modal
   const key = lastFocus;
   setTimeout(() => { const el = findFocus(key); if (el && !activeModal) el.focus(); }, 0);
 }
-// Fokus tetap di dalam dialog: Tab dari elemen terakhir kembali ke pertama (dan sebaliknya)
+// Tab tidak boleh keluar dari modal
 function trapTab(e) {
   if (e.key !== 'Tab' || !activeModal) return;
   const box = activeModal.box;
@@ -56,7 +52,7 @@ function trapTab(e) {
   if (e.shiftKey && (document.activeElement === first || document.activeElement === box)) { e.preventDefault(); last.focus(); }
   else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
 }
-// Semua anak <body> kecuali #modalRoot (header, main, nav + tombol tambah, toast, ...) dibuat inert
+// Nonaktifkan elemen di belakang modal
 function setInert(on) {
   Array.from(document.body.children).forEach(el => {
     if (el.id === 'modalRoot' || el.tagName === 'SCRIPT') return;
@@ -83,35 +79,30 @@ function modalHeader(iconName, iconCls, title, subtitle) {
   );
 }
 
-// --- Modal catat makanan: Saran Otomatis / Daftar Makanan / Foto + panel konfirmasi porsi ---
-// Tidak ada lagi kolom "ketik kalimat": pengguna cukup memilih. Waktu makan
-// dipilih otomatis dari jam, dan daftar saran disusun dari kebiasaan sendiri.
+// Modal catat makanan
+// Waktu makan dipilih dari jam, daftar saran dari riwayat
 const CATALOG_PAGE = 60;
 const FOOD_MODES = ['suggest', 'catalog', 'photo', 'manual'];
-// Format kompresi foto yang bisa dipilih. WebP utama (cadangan otomatis JPEG), PNG lossless.
+// Pilihan format foto
 const PHOTO_FORMATS = [
   { id: 'image/webp', label: 'WebP (cadangan JPEG)' },
   { id: 'image/jpeg', label: 'JPEG (paling kompatibel)' },
   { id: 'image/png', label: 'PNG (tanpa kehilangan)' },
 ];
 
-/* ALUR WAJIB 2 TAHAP (tanpa ML/AI):
-   Tahap 1 — Upload / ambil foto makanan. Selama foto belum ada, daftar menu
-             (Saran, Daftar, Manual) dan tombol simpan TERKUNCI.
-   Tahap 2 — Setelah foto dikompresi (media.js) & pratinjau tampil, barulah
-             pengguna sendiri memilih menu & porsinya. Foto terkompresi
-             disimpan bersama setiap entri di sesi makan tersebut. */
+/* Foto harus diunggah dulu, setelah itu menu bisa dipilih.
+   Satu foto dipakai untuk semua makanan dalam satu kali catat. */
 const PHOTO_FIRST_MSG = 'Unggah atau ambil foto makananmu terlebih dahulu untuk memilih menu.';
 
 function openFoodModal(meal, opts) {
   opts = opts || {};
   const fm = {
-    // Selalu mulai di tahap foto; mode lain baru terbuka setelah ada foto
+    // Selalu mulai dari tahap foto
     meal: MEAL_IDS.includes(meal) ? meal : defaultMeal(), mode: 'photo', wantMode: FOOD_MODES.includes(opts.mode) ? opts.mode : 'suggest',
     picked: [], query: opts.query || '', cat: opts.cat || '', limit: CATALOG_PAGE,
     photo: null, photoBusy: false, photoError: null, camOn: false, camError: null,
     format: 'image/webp',
-    // Draf isian manual (nama, porsi, gram, kalori & makro) — diisi pengguna dari foto yang diunggah
+    // Isian form manual
     draft: { name: '', serving: '', grams: '', kcal: '', p: '', c: '', f: '' },
   };
   const box = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Catat makanan' });
@@ -120,7 +111,7 @@ function openFoodModal(meal, opts) {
 
   const hasPhoto = () => !!(fm.photo && fm.photo.ok);
   function setMode(mode) {
-    // Kunci keras: tanpa foto, hanya tahap foto yang boleh dibuka
+    // Tanpa foto, mode lain belum bisa dibuka
     if (mode !== 'photo' && !hasPhoto()) { showToast('', PHOTO_FIRST_MSG); mode = 'photo'; }
     if (fm.mode === 'photo' && mode !== 'photo') shutCamera();
     fm.mode = mode;
@@ -149,12 +140,15 @@ function openFoodModal(meal, opts) {
     );
   }
 
-  // Satu ketukan = masuk panel konfirmasi. Makanan yang sama diketuk lagi → porsi +1.
-  function pickFood(food, preset, source) {
+  // Makanan yang sama dipilih lagi, porsinya ditambah 1
+  function pickFood(food, preset, source, addAll) {
     if (!hasPhoto()) { showToast('', PHOTO_FIRST_MSG); setMode('photo'); return; }
-    const ex = fm.picked.find(x => x.foodId === food.id);
+    // addAll dipakai "Sama seperti kemarin": porsi dijumlahkan, kadar gula yang berbeda dipisah
+    const ex = fm.picked.find(x => x.foodId === food.id && (!addAll || (x.sugarMod || null) === (preset.sugarMod || null)));
     if (ex) {
-      ex.amount = ex.mode === 'gram' ? ex.amount + food.grams : ex.amount + 1;
+      const add = addAll ? factorOf(food, preset.mode, preset.amount) : 1;
+      ex.amount = r1(ex.amount + (ex.mode === 'gram' ? add * food.grams : add));
+      delete ex.raw;
     } else {
       fm.picked.push({ foodId: food.id, mode: preset ? preset.mode : 'unit', amount: preset ? preset.amount : 1, sugarMod: preset ? preset.sugarMod : null, source: source || 'catalog', notes: [], key: uid('p') });
     }
@@ -162,39 +156,58 @@ function openFoodModal(meal, opts) {
     showToast('', displayName(food, preset ? preset.sugarMod : null) + ' ditambahkan');
   }
 
+  // Batas jumlah porsi. it.raw berisi ketikan yang belum valid.
+  const amountBounds = it => { const g = findFood(it.foodId).grams; return it.mode === 'gram' ? [FACTOR_MIN * g, FACTOR_MAX * g] : [FACTOR_MIN, FACTOR_MAX]; };
+  function amountError(it) {
+    if (it.manual) return '';
+    const [lo, hi] = amountBounds(it);
+    const v = it.raw == null ? it.amount : NaN;
+    return v >= lo && v <= hi ? '' : 'Jumlah harus antara ' + fmt1(lo) + ' dan ' + fmt1(hi) + (it.mode === 'gram' ? ' g.' : ' ' + findFood(it.foodId).unit + '.');
+  }
+
   function confirmSave() {
     if (!fm.picked.length) return;
-    // Tanpa foto tidak ada yang disimpan (alur foto wajib)
+    const bad = fm.picked.find(amountError);
+    if (bad) {
+      showToast('', displayName(findFood(bad.foodId), bad.sugarMod) + ': ' + amountError(bad) + ' Perbaiki dulu sebelum menyimpan.');
+      const el = body.querySelector('[aria-describedby="amtErr-' + bad.key + '"]');
+      if (el) el.focus();
+      return;
+    }
+    // Tanpa foto tidak bisa disimpan
     if (!hasPhoto()) { showToast('', PHOTO_FIRST_MSG); setMode('photo'); return; }
-    const time = ui.date === todayKey() ? new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }).replace('.', ':') : '';
-    const saved = savePhotoResult(fm.photo, ui.date);
+    const targetDate = ui.date;
+    const meal = fm.meal;
+    const time = targetDate === todayKey() ? new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }).replace('.', ':') : '';
+    // Jika settings.photos.enabled === false, simpan foto di memori sesi saja (tidak ditulis ke localStorage)
+    const persistPhoto = !(state.settings && state.settings.photos && state.settings.photos.enabled === false);
+    const saved = persistPhoto ? savePhotoResult(fm.photo, targetDate) : saveSessionPhoto(fm.photo, targetDate);
     if (!saved.ok) {
-      // Foto gagal disimpan (penyimpanan penuh) → catatan juga ditahan, supaya
-      // tidak ada sesi makan tanpa foto.
+      // Foto gagal disimpan, jadi catatannya juga tidak disimpan
       showToast('', saved.error.replace(' Catatan makanannya tetap tersimpan.', '') + ' Hapus foto lama di "Data, Foto & Keamanan" lalu coba lagi.');
       return;
     }
     const photoId = saved.id;
     const entries = fm.picked.map(it => {
-      // Menu dipilih/diisi MANUAL oleh pengguna berdasarkan foto (tanpa ML/AI)
+      // Menu dari pilihan pengguna
       const e = it.manual
-        ? { id: uid('f'), meal: fm.meal, name: it.name, serving: it.serving, kcal: it.kcal, p: it.p, c: it.c, f: it.f, time, at: Date.now() }
-        : buildEntry(fm.meal, it, time);
-      // Semua entri berasal dari foto; foto terkompresi ditautkan ke setiap entri
+        ? { id: uid('f'), meal, name: it.name, serving: it.serving, kcal: it.kcal, p: it.p, c: it.c, f: it.f, time, at: Date.now() }
+        : buildEntry(meal, it, time);
+      // Semua makanan memakai foto yang sama
       e.origin = 'photo';
       e.photo = photoId;
       return e;
     });
-    const meal = fm.meal;
     closeModal();
-    mutateLog(ui.date, log => { log.foods.push(...entries); });
-    // Struk TIDAK langsung dicetak: pengguna memilih sendiri kapan mencetak
-    showToast('', entries.length + ' item tersimpan ke ' + mealLabel(meal) + '. ', null, { label: 'Cetak Struk', run: () => openPrintModal(meal, ui.date) });
+    mutateLog(targetDate, log => { log.foods.push(...entries); });
+    // Struk dicetak lewat tombol terpisah (tanggal di-capture agar tidak stale saat toast diklik)
+    const note = saved.sessionOnly ? 'Foto hanya disimpan sementara di sesi ini. ' : (saved.removed ? saved.removed + ' foto terlama dihapus karena penyimpanan penuh. ' : '');
+    showToast('', entries.length + ' item tersimpan ke ' + mealLabel(meal) + '. ' + note, null, { label: 'Cetak Struk', run: () => openPrintModal(meal, targetDate) });
   }
 
   function removeItem(it) { fm.picked = fm.picked.filter(x => x !== it); renderBody(); }
 
-  // Kartu konfirmasi untuk menu yang diisi manual
+  // Kartu untuk menu manual
   function manualCard(it) {
     return h('div', { class: 'parsed-card' },
       h('div', { class: 'row-between gap-2' },
@@ -214,35 +227,36 @@ function openFoodModal(meal, opts) {
     const nameEl = h('div', { class: 'parsed-name' });
     const refresh = () => {
       const n = computeNutrition(food, it.mode, it.amount, it.sugarMod);
-      kcalEl.textContent = fmt(n.kcal) + ' kkal';
-      fEl.textContent = 'L ' + fmt1(n.f) + 'g'; cEl.textContent = 'K ' + fmt1(n.c) + 'g'; pEl.textContent = 'P ' + fmt1(n.p) + 'g';
       nameEl.textContent = displayName(food, it.sugarMod);
       updateTotal();
+      // Jumlah belum valid, kosongkan nilai gizi
+      if (amountError(it)) { kcalEl.textContent = '— kkal'; fEl.textContent = 'L —'; cEl.textContent = 'K —'; pEl.textContent = 'P —'; return; }
+      kcalEl.textContent = fmt(n.kcal) + ' kkal';
+      fEl.textContent = 'L ' + fmt1(n.f) + 'g'; cEl.textContent = 'K ' + fmt1(n.c) + 'g'; pEl.textContent = 'P ' + fmt1(n.p) + 'g';
     };
-    const bounds = () => it.mode === 'gram' ? [FACTOR_MIN * food.grams, FACTOR_MAX * food.grams] : [FACTOR_MIN, FACTOR_MAX];
     const errId = 'amtErr-' + it.key;
     const errEl = h('p', { class: 'fs-11 c-rose', id: errId, 'aria-live': 'polite' });
-    const amountInput = h('input', { type: 'number', min: '0', step: 'any', inputmode: 'decimal', class: 'edit-input mono', value: String(r1(it.amount)), 'aria-label': 'Jumlah ' + food.name, 'aria-describedby': errId });
+    const amountInput = h('input', { type: 'number', min: '0', step: 'any', inputmode: 'decimal', class: 'edit-input mono', value: it.raw == null ? String(r1(it.amount)) : it.raw, 'aria-label': 'Jumlah ' + food.name, 'aria-describedby': errId });
     const setErr = msg => { amountInput.setCustomValidity(msg); errEl.textContent = msg; amountInput.setAttribute('aria-invalid', msg ? 'true' : 'false'); };
     amountInput.addEventListener('input', () => {
-      const v = num(amountInput.value, NaN); const [lo, hi] = bounds();
-      if (v >= lo && v <= hi) { it.amount = v; setErr(''); refresh(); }
+      const v = num(amountInput.value, NaN); const [lo, hi] = amountBounds(it);
+      if (v >= lo && v <= hi) { it.amount = v; delete it.raw; setErr(''); } else it.raw = amountInput.value;
+      refresh();
     });
-    amountInput.addEventListener('change', () => {
-      const v = num(amountInput.value, NaN); const [lo, hi] = bounds();
-      setErr(Number.isFinite(v) && v >= lo && v <= hi ? '' : 'Jumlah harus antara ' + fmt1(lo) + ' dan ' + fmt1(hi) + (it.mode === 'gram' ? ' g.' : ' ' + food.unit + '.'));
-    });
+    // Pesan muncul setelah selesai mengetik, supaya "0" pada "0,5" tidak dianggap salah
+    amountInput.addEventListener('change', () => setErr(amountError(it)));
     const unitSel = h('select', { class: 'edit-input', 'aria-label': 'Satuan ' + food.name },
       h('option', { value: 'unit', text: food.unit + ' (' + fmt(food.grams) + ' g)' }), h('option', { value: 'gram', text: 'gram' }));
     unitSel.value = it.mode;
     unitSel.addEventListener('change', () => {
       const factor = factorOf(food, it.mode, it.amount);
+      delete it.raw;
       it.mode = unitSel.value;
       it.amount = it.mode === 'gram' ? Math.round(factor * food.grams) : r1(factor);
       amountInput.value = String(it.amount);
       setErr(''); refresh();
     });
-    // Minuman bergula: pilih kadar gula tanpa perlu mengetik "tanpa gula"
+    // Pilihan kadar gula untuk minuman
     const sugarSel = food.sugar ? h('select', { class: 'edit-input', 'aria-label': 'Gula ' + food.name },
       h('option', { value: '', text: 'gula biasa' }), h('option', { value: 'less', text: 'sedikit gula' }), h('option', { value: 'none', text: 'tanpa gula' })) : null;
     if (sugarSel) { sugarSel.value = it.sugarMod || ''; sugarSel.addEventListener('change', () => { it.sugarMod = sugarSel.value || null; refresh(); }); }
@@ -260,13 +274,14 @@ function openFoodModal(meal, opts) {
       h('div', { class: 'parsed-nutri' }, kcalEl, h('span', { class: 'row gap-2 fs-11' }, fEl, cEl, pEl)),
     );
     refresh();
+    setErr(amountError(it));
     return card;
   }
 
   const totalEl = h('span', { class: 'mono fs-12 b t-white' });
   function updateTotal() {
     const total = fm.picked.reduce((a, it) => a + (it.manual ? it.kcal : computeNutrition(findFood(it.foodId), it.mode, it.amount, it.sugarMod).kcal), 0);
-    totalEl.textContent = 'Total: ' + fmt(total) + ' kkal';
+    totalEl.textContent = fm.picked.some(amountError) ? 'Total: —' : 'Total: ' + fmt(total) + ' kkal';
   }
 
   function renderResults() {
@@ -284,7 +299,7 @@ function openFoodModal(meal, opts) {
     return res;
   }
 
-  // --- Saran otomatis (pengganti ketik kalimat) ---
+  // Saran otomatis
   function yesterdayItems() {
     const y = state.logs[addDays(ui.date, -1)];
     if (!y) return [];
@@ -319,7 +334,7 @@ function openFoodModal(meal, opts) {
       photoStrip(),
       h('div', { class: 'row-between' },
         h('span', { class: 'fs-12 t-300 b', text: 'Saran untuk ' + mealLabel(fm.meal) }),
-        yest.length ? h('button', { type: 'button', class: 'chip', onclick: () => yest.forEach(x => pickFood(x.food, x, 'suggest')) }, icon('refresh', 'ic-3'), h('span', { text: 'Sama seperti kemarin (' + yest.length + ')' })) : null),
+        yest.length ? h('button', { type: 'button', class: 'chip', onclick: () => yest.forEach(x => pickFood(x.food, x, 'suggest', true)) }, icon('refresh', 'ic-3'), h('span', { text: 'Sama seperti kemarin (' + yest.length + ')' })) : null),
       h('p', { class: 'fs-10 t-500', text: hasHist ? 'Disusun dari yang paling sering kamu makan di waktu ini; porsi terakhirmu sudah terisi.' : 'Belum ada riwayat, jadi ini menu umum. Saran akan menyesuaikan kebiasaanmu.' }),
       suggestList(8),
       h('button', { type: 'button', class: 'link-amber', onclick: () => setMode('catalog'), text: 'Tidak ada di saran? Cari di Daftar Makanan' }),
@@ -327,7 +342,7 @@ function openFoodModal(meal, opts) {
     ];
   }
 
-  // --- Daftar Makanan (katalog) ---
+  // Daftar makanan
   let searchTimer = null;
   function renderCatalogMode() {
     const listEl = h('ul', { class: 'catalog-list', 'aria-label': 'Hasil pencarian makanan' });
@@ -352,36 +367,56 @@ function openFoodModal(meal, opts) {
     search.addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { fm.query = search.value.slice(0, 60); fm.limit = CATALOG_PAGE; fill(); }, 150); });
     search.addEventListener('keydown', e => { if (e.key === 'Escape' && search.value) { e.preventDefault(); search.value = ''; fm.query = ''; fill(); } });
     renderChips(); fill();
-    // Item terpilih ditaruh di atas supaya tidak tenggelam di bawah daftar panjang
+    // Makanan yang dipilih ditampilkan paling atas
     return [photoStrip(), renderResults(), h('div', { class: 'catalog' }, search, chipWrap, countEl, listEl, moreBtn)];
   }
 
-  /* ---------- Mode Foto: AKUISISI (kamera/galeri) → KOMPRESI (Canvas) ----------
-     Foto hanya ditempel ke catatan & struk. Tidak ada pengenalan lewat
-     layanan luar, jadi tidak ada data yang meninggalkan perangkat. */
+  /* Mode foto: kamera atau galeri, lalu kompresi */
   const videoEl = h('video', { class: 'scan-video', playsinline: true, muted: true, 'aria-label': 'Pratinjau kamera' });
-  function shutCamera() { if (fm.camOn) { stopCamera(); fm.camOn = false; } }
+  let camOpenSeq = 0;
+  function shutCamera() { camOpenSeq++; stopCamera(); fm.camOn = false; fm.camBusy = false; }
   async function openCam() {
+    if (fm.camBusy) return;
+    const seq = ++camOpenSeq;
+    const myBox = box;
+    fm.camBusy = true;
     fm.camError = null;
-    try { await startCamera(videoEl); fm.camOn = true; modalCleanup = shutCamera; } catch (e) { fm.camOn = false; fm.camError = e.message; }
-    renderBody();
+    modalCleanup = shutCamera;
+    try {
+      const stream = await startCamera(videoEl);
+      if (seq !== camOpenSeq || !activeModal || activeModal.box !== myBox || fm.mode !== 'photo') {
+        if (stream) stopCamera();
+        return;
+      }
+      fm.camOn = !!stream;
+    } catch (e) {
+      if (seq !== camOpenSeq || !activeModal || activeModal.box !== myBox) return;
+      fm.camOn = false;
+      fm.camError = e.message;
+    } finally {
+      if (seq === camOpenSeq) {
+        fm.camBusy = false;
+        if (activeModal && activeModal.box === myBox) renderBody();
+      }
+    }
   }
   async function processFile(file) {
+    const myBox = box;
     fm.photoBusy = true; fm.photoError = null; renderBody();
     const res = await compressImageFile(file, { preset: state.settings.photos.preset, format: fm.format });
     fm.photoBusy = false;
+    if (!activeModal || activeModal.box !== myBox) return;
     if (!res.ok) { fm.photo = null; fm.photoError = res.error; renderBody(); return; }
     fm.photo = res;
-    recordCompression(res); save();
-    // Tombol Saran / Daftar / Manual kini terbuka. Bila modal dibuka dari
-    // "Daftar Makanan" atau mode manual, langsung lanjut ke mode itu.
+    if (state.settings && state.settings.photos && state.settings.photos.enabled !== false) {
+      recordCompression(res); save();
+    }
+    // Setelah ada foto, lanjut ke mode yang tadi dipilih
     if (fm.wantMode === 'catalog' || fm.wantMode === 'manual') { shutCamera(); fm.mode = fm.wantMode; fm.wantMode = null; }
     renderAll();
     showToast('', 'Foto siap. Sekarang pilih menu yang ada di foto.');
   }
-  // Ringkasan kompresi HANYA di menu upload ini (ukuran asli, sesudah
-  // kompresi + penghematan, format). Kompresi berjalan otomatis di media.js
-  // dan TIDAK pernah dicetak di struk.
+  // Ringkasan kompresi, hanya ditampilkan di sini
   function compressionPanel(p) {
     const rows = [
       ['Ukuran asli (sebelum kompresi)', p.originalSize],
@@ -391,13 +426,10 @@ function openFoodModal(meal, opts) {
     return h('div', { class: 'comp-panel' },
       h('div', { class: 'row-between' },
         h('span', { class: 'fs-11 b', text: 'Info kompresi foto' }),
-        h('span', { class: 'badge-emerald', text: p.compressed ? 'berhasil' : 'berkas asli' })),
+        h('span', { class: 'badge-emerald', text: p.compressed ? 'berhasil' : 'EXIF dibuang' })),
       h('dl', { class: 'comp-rows' }, rows.map(([k, v]) => [h('dt', { text: k }), h('dd', { class: 'mono', text: v })])));
   }
-  /* Alur foto (TANPA ML/AI, tidak ada deteksi otomatis):
-     1. Ambil / unggah foto menu  →  2. Kompresi Canvas + pratinjau
-     3. Pengguna SENDIRI memilih jenis makanan dari database ATAU mengisi manual
-     4. Simpan → foto tampil di struk (tanpa metadata kompresi) */
+  /* Tampilan tahap foto */
   function stepBar(active) {
     const steps = ['Foto menu', 'Pilih / isi menu', 'Simpan & cetak'];
     return h('ol', { class: 'flow-steps', 'aria-label': 'Langkah mencatat' }, steps.map((t, i) =>
@@ -446,27 +478,37 @@ function openFoodModal(meal, opts) {
     ];
   }
 
-  /* ---------- Input manual: nama, porsi/gramasi, kalori & makro ---------- */
+  /* Input manual */
   function manualForm() {
     const d = fm.draft;
-    const errEl = h('p', { class: 'fs-11 c-rose', 'aria-live': 'polite' });
+    const errId = 'manualFormErr';
+    const errEl = h('p', { class: 'fs-11 c-rose', id: errId, role: 'alert', 'aria-live': 'polite' });
+    const inputs = {};
     const field = (key, label, attrs) => {
-      const el = h('input', Object.assign({ class: 'input-sm', value: d[key], 'aria-label': label }, attrs));
-      el.addEventListener('input', () => { d[key] = el.value; });
+      const el = h('input', Object.assign({ class: 'input-sm', value: d[key], 'aria-label': label, 'aria-describedby': errId }, attrs));
+      el.addEventListener('input', () => { d[key] = el.value; el.setAttribute('aria-invalid', 'false'); });
+      inputs[key] = el;
       return h('label', { class: 'manual-field' }, h('span', { class: 'fs-10 t-400 block mb-1', text: label }), el);
+    };
+    const fail = (key, msg) => {
+      errEl.textContent = msg;
+      Object.values(inputs).forEach(el => el.setAttribute('aria-invalid', 'false'));
+      if (key && inputs[key]) { inputs[key].setAttribute('aria-invalid', 'true'); inputs[key].focus(); }
     };
     const numAttrs = (max, ph) => ({ type: 'number', min: '0', max: String(max), step: 'any', inputmode: 'decimal', placeholder: ph });
     return h('form', { class: 'manual-form', novalidate: true, onsubmit: e => {
       e.preventDefault();
       const name = String(d.name || '').trim().slice(0, 60);
       const kcal = num(d.kcal, NaN), grams = num(d.grams, NaN);
-      const mac = k => { const v = num(d[k], 0); return Number.isFinite(v) ? clamp(v, 0, 500) : 0; };
-      if (!name) { errEl.textContent = 'Nama makanan wajib diisi.'; return; }
-      if (!Number.isFinite(kcal) || kcal < 0 || kcal > 5000) { errEl.textContent = 'Kalori wajib diisi (0–5.000 kkal).'; return; }
-      if (d.grams !== '' && (!Number.isFinite(grams) || grams <= 0 || grams > 5000)) { errEl.textContent = 'Gramasi harus 1–5.000 g.'; return; }
+      const mac = k => num(d[k], 0); // kosong = 0
+      if (!name) { fail('name', 'Nama makanan wajib diisi.'); return; }
+      if (!Number.isFinite(kcal) || kcal < 0 || kcal > 5000) { fail('kcal', 'Kalori wajib diisi (0–5.000 kkal).'); return; }
+      if (d.grams !== '' && (!Number.isFinite(grams) || grams < 1 || grams > 5000)) { fail('grams', 'Gramasi harus 1–5.000 g.'); return; }
+      const badMac = [['p', 'Protein'], ['c', 'Karbo'], ['f', 'Lemak']].find(([k]) => mac(k) < 0 || mac(k) > 500);
+      if (badMac) { fail(badMac[0], badMac[1] + ' harus 0–500 g.'); return; }
       const porsi = String(d.serving || '').trim().slice(0, 24) || '1 porsi';
       const serving = (Number.isFinite(grams) && grams > 0 ? porsi + ' (' + fmt1(grams) + ' g)' : porsi).slice(0, 40);
-      if (!hasPhoto()) { errEl.textContent = PHOTO_FIRST_MSG; return; }
+      if (!hasPhoto()) { fail(null, PHOTO_FIRST_MSG); return; }
       fm.picked.push({ manual: true, key: uid('m'), name, serving, kcal: Math.round(kcal), p: r1(mac('p')), c: r1(mac('c')), f: r1(mac('f')) });
       fm.draft = { name: '', serving: '', grams: '', kcal: '', p: '', c: '', f: '' };
       showToast('', name + ' ditambahkan');
@@ -493,7 +535,7 @@ function openFoodModal(meal, opts) {
     ];
   }
 
-  // Panel terkunci: ditampilkan di tempat daftar menu selama foto belum ada
+  // Pesan pengganti daftar menu kalau foto belum ada
   function lockedPanel() {
     return h('div', { class: 'photo-lock', role: 'note' },
       h('span', { class: 'photo-lock-icon', 'aria-hidden': 'true' }, icon('lock', 'ic-5')),
@@ -512,8 +554,8 @@ function openFoodModal(meal, opts) {
   openModal(box);
 }
 
-// --- Modal profil & tujuan ---
-// Pilihan tema: Terang / Gelap / Sistem (langsung diterapkan & disimpan)
+// Modal profil dan tujuan
+// Pilihan tema
 function themeSwitch() {
   const opts = [['light', 'Terang'], ['dark', 'Gelap'], ['system', 'Sistem']];
   const wrap = h('div', { class: 'theme-switch', role: 'group', 'aria-label': 'Tema tampilan' });
@@ -523,13 +565,9 @@ function themeSwitch() {
 }
 
 function openProfileModal() {
-  // Profil kosong (pertama kali) → semua isian kosong; tidak ada angka bawaan:
-  // goal null (tidak ada kartu tujuan aktif), jenis kelamin "-- Pilih --",
-  // usia/berat/tinggi kosong, aktivitas "-- Pilih tingkat aktivitas --",
-  // BMR/TDEE/Target/Makro menampilkan "—" sampai semua isian diisi.
+  // Profil baru dimulai kosong, hasil hitungan ditampilkan "—"
   const p = state.profileSet ? { ...state.profile } : { ...EMPTY_PROFILE };
-  // Mode awal: semua isian kosong, tidak ada angka contoh. Target baru
-  // dihitung setelah semua isian diisi pengguna sendiri.
+  // Target dihitung setelah semua isian lengkap
   const fresh = !state.profileSet;
   const filled = { gender: !fresh, age: !fresh, weight: !fresh, height: !fresh, activity: !fresh, goal: !fresh };
   const allFilled = () => Object.values(filled).every(Boolean);
@@ -572,10 +610,17 @@ function openProfileModal() {
     return b;
   });
 
+  // Nilai di luar batas diberi pesan dan belum bisa disimpan
+  const numErrs = {};
+  const numErrEl = h('p', { class: 'fs-11 c-rose mt-1', id: 'profileNumErr', role: 'alert' });
   const numInput = (key, min, max, step, label, ph) => {
-    const el = h('input', { type: 'number', min: String(min), max: String(max), step: String(step), inputmode: step === 1 ? 'numeric' : 'decimal', class: 'input-xs mono', value: fresh || p[key] == null ? '' : String(p[key]), placeholder: ph, 'aria-label': label });
-    el.addEventListener('input', () => { const v = num(el.value, NaN); filled[key] = Number.isFinite(v) && v >= min && v <= max; if (Number.isFinite(v)) p[key] = v; update(); });
-    el.addEventListener('change', () => { if (el.value.trim() === '') { filled[key] = false; update(); return; } const v = clamp(num(el.value, min), min, max); p[key] = step === 1 ? Math.round(v) : r1(v); el.value = String(p[key]); filled[key] = true; update(); });
+    const setErr = (el, msg) => { numErrs[key] = msg; el.setAttribute('aria-invalid', msg ? 'true' : 'false'); numErrEl.textContent = Object.values(numErrs).filter(Boolean).join(' '); };
+    const el = h('input', { type: 'number', min: String(min), max: String(max), step: String(step), inputmode: step === 1 ? 'numeric' : 'decimal', class: 'input-xs mono', 'aria-describedby': 'profileNumErr', value: fresh || p[key] == null ? '' : String(p[key]), placeholder: ph, 'aria-label': label });
+    el.addEventListener('input', () => { const v = num(el.value, NaN); filled[key] = Number.isFinite(v) && v >= min && v <= max; if (filled[key]) { p[key] = v; setErr(el, ''); } update(); });
+    el.addEventListener('change', () => { if (el.value.trim() === '') { filled[key] = false; setErr(el, ''); update(); return; }
+      const v = num(el.value, NaN);
+      if (!(v >= min && v <= max)) { filled[key] = false; setErr(el, label + ' harus antara ' + min + ' dan ' + max + '.'); update(); return; }
+      setErr(el, ''); p[key] = step === 1 ? Math.round(v) : r1(v); el.value = String(p[key]); filled[key] = true; update(); });
     return el;
   };
   const genderSel = h('select', { class: 'input-xs', 'aria-label': 'Jenis kelamin' }, h('option', { value: '', text: '-- Pilih --' }), h('option', { value: 'female', text: 'Perempuan' }), h('option', { value: 'male', text: 'Laki-laki' }));
@@ -585,8 +630,9 @@ function openProfileModal() {
   actSel.value = fresh ? '' : p.activity;
   actSel.addEventListener('change', () => { filled.activity = !!actSel.value; if (actSel.value) p.activity = actSel.value; update(); });
 
-  const form = h('form', { class: 'modal-body stack-5', onsubmit: e => {
+  const form = h('form', { class: 'modal-body stack-5', novalidate: true, onsubmit: e => {
     e.preventDefault();
+    if (numErrEl.textContent) { showToast('', numErrEl.textContent); const el = form.querySelector('[aria-invalid="true"]'); if (el) el.focus(); return; }
     if (!allFilled()) { showToast('', 'Lengkapi jenis kelamin, usia, berat, tinggi, aktivitas, dan tujuan dulu.'); return; }
     state.profile = sanitizeProfile(p);
     state.profileSet = true;
@@ -607,7 +653,8 @@ function openProfileModal() {
         h('label', null, h('span', { class: 'fs-10 t-400 block mb-1', text: 'Jenis kelamin' }), genderSel),
         h('label', null, h('span', { class: 'fs-10 t-400 block mb-1', text: 'Usia (15–80 th)' }), numInput('age', 15, 80, 1, 'Usia', 'Usia dalam tahun')),
         h('label', null, h('span', { class: 'fs-10 t-400 block mb-1', text: 'Berat (30–250 kg)' }), numInput('weight', 30, 250, 0.1, 'Berat badan', 'Berat dalam kg')),
-        h('label', null, h('span', { class: 'fs-10 t-400 block mb-1', text: 'Tinggi (120–230 cm)' }), numInput('height', 120, 230, 0.1, 'Tinggi badan', 'Tinggi dalam cm')))),
+        h('label', null, h('span', { class: 'fs-10 t-400 block mb-1', text: 'Tinggi (120–230 cm)' }), numInput('height', 120, 230, 0.1, 'Tinggi badan', 'Tinggi dalam cm'))),
+      numErrEl),
     h('div', null, h('label', { class: 'field-label b', text: 'Tingkat Aktivitas Harian:' }), actSel),
     h('div', null,
       h('div', { class: 'row-between mb-2' }, h('span', { class: 'fs-12 b t-300', text: 'Target Makronutrien Harian:' }), h('span', { class: 'fs-10 t-400', text: 'Protein g×BB · Lemak 25% · Karbo sisa' })),
