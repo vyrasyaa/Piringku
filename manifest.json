@@ -1,0 +1,32 @@
+{
+  "name": "Piringku – Pelacak Kalori & Makro Harian",
+  "short_name": "Piringku",
+  "description": "Aplikasi web offline-first pelacak kalori, makro, air, olahraga, pengingat, laporan PDF/CSV, dan struk makan.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#16181A",
+  "theme_color": "#2BC48A",
+  "lang": "id",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
